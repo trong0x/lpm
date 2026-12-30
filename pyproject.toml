@@ -1,0 +1,53 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lpm"
+version = "0.1.0"
+description = "Zero-dependency CLI toolkit for low-level process, memory, module and API analysis (Python + C++ port)."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "trong0x", email = "trong0x@proton.me" }]
+
+[project.urls]
+Homepage = "https://github.com/trong0x/lpm"
+Repository = "https://github.com/trong0x/lpm"
+Issues = "https://github.com/trong0x/lpm/issues"
+
+[tool.setuptools]
+py-modules = []
+
+[tool.setuptools.packages.find]
+include = ["lowlevel*"]
+
+# --- Tooling (not part of runtime) -------------------------------------------
+# Runtime is stdlib only; dev tools are installed by CI into the job venv.
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+exclude = [".venv", "__pycache__", "ref", "cpp"]
+
+[tool.ruff.lint]
+# Baseline for this repo: fix E501 (long lines), E402 (sys.path shim before
+# import) and E741 (single-letter `l`) are intentionally tolerated.
+select = ["E", "F", "W"]
+ignore = ["E501", "E402", "E741"]
+# Keep importing-order out of the gate for now; enable with `select += ["I"]`.
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["F401", "F811", "E401"]
+"scripts/*" = ["E401"]
+"lpm" = ["E501"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.flake8]
+max-line-length = 100
+extend-ignore = ["E501", "E402", "E741", "W503", "E127"]
+exclude = [".venv", "__pycache__", "ref", "cpp", "scripts"]
+per-file-ignores = ["tests/*.py: F401, F811, E401"]

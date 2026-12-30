@@ -1,0 +1,1522 @@
+[
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "_ITM_deregisterTMCloneTable"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "_ITM_registerTMCloneTable"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "_Unwind_Backtrace"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "_Unwind_GetDataRelBase"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "_Unwind_GetIP"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "_Unwind_GetIPInfo"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "_Unwind_GetLanguageSpecificData"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "_Unwind_GetRegionStart"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "_Unwind_GetTextRelBase"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "_Unwind_Resume"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "_Unwind_SetGR"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "_Unwind_SetIP"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "__cxa_finalize"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "__cxa_thread_atexit_impl"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "__errno_location"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "__gmon_start__"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "__libc_current_sigrtmax"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "__libc_current_sigrtmin"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "__libc_start_main"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "__memcpy_chk"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "__register_atfork"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "__res_init"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "__snprintf_chk"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "__stack_chk_fail"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "__tls_get_addr"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "__vsnprintf_chk"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "__xpg_strerror_r"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "_exit"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "abort"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "bcmp"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "bind"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "calloc"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "cfmakeraw"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "cfsetispeed"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "cfsetospeed"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "chdir"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "chmod"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "chown"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "chroot"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "clock_getres"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "clock_gettime"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "clock_settime"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "close"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "closedir"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "context_free"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "context_new"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "context_range_set"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "context_role_set"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "context_str"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "context_type_set"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "context_user_set"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "copy_file_range"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "dirfd"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "dl_iterate_phdr"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "dlsym"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "dup"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "dup2"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "endutxent"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "environ"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "epoll_create1"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "epoll_ctl"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "epoll_wait"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "eventfd"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "execvp"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "exit"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "exp"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "exp2"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "fchmod"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "fchmodat"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "fchown"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "fchownat"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "fcntl"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "fdatasync"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "fdopendir"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "fgetxattr"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "flistxattr"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "fork"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "free"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "freeaddrinfo"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "freecon"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "fsetxattr"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "fstat"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "fstat64"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "fstatat"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "fstatat64"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "fstatfs64"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "fsync"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "ftruncate64"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "fts_close"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "fts_open"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "fts_read"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "fts_set"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "futimens"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "gai_strerror"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "getaddrinfo"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "getauxval"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "getcon"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "getcon_raw"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "getcwd"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "getegid"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "getenv"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "geteuid"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "getfilecon"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "getfilecon_raw"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "getgid"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "getgrgid"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "getgrnam"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "getgrouplist"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "getgroups"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "gethostid"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "gethostname"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "getloadavg"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "getlogin"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "getpeername"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "getpid"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "getpriority"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "getpwnam"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "getpwuid"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "getpwuid_r"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "getrandom"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "getrlimit64"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "getsockname"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "gettid"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "getuid"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "getutxent"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "getxattr"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "gnu_get_libc_version"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "inotify_add_watch"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "inotify_init1"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "inotify_rm_watch"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "ioctl"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "is_selinux_enabled"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "is_selinux_mls_enabled"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "isatty"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "kill"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "lchown"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "lgetfilecon"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "lgetfilecon_raw"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "lgetxattr"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "linkat"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "listen"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "listxattr"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "llistxattr"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "localtime_r"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "log"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "log10"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "log10f"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "log2"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "lseek64"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "lsetfilecon"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "lsetfilecon_raw"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "lsetxattr"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "lstat64"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "lutimes"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "malloc"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "memcmp"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "memcpy"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "memmove"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "memset"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "mkdir"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "mkdirat"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "mkfifo"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "mknod"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "mknodat"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "mmap64"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "mprotect"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "munmap"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "nanosleep"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "nl_langinfo"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "open"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "open64"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "openat"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "openat64"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "opendir"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "pause"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "pidfd_getpid"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "pidfd_spawnp"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "pipe2"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "poll"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "posix_fadvise64"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "posix_memalign"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "posix_spawn_file_actions_addchdir"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "posix_spawn_file_actions_addchdir_np"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "posix_spawn_file_actions_adddup2"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "posix_spawn_file_actions_destroy"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "posix_spawn_file_actions_init"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "posix_spawnattr_destroy"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "posix_spawnattr_init"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "posix_spawnattr_setflags"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "posix_spawnattr_setpgroup"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "posix_spawnattr_setsigdefault"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "posix_spawnp"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "pow"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "prctl"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "pread64"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "pthread_attr_destroy"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "pthread_attr_getguardsize"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "pthread_attr_getstack"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "pthread_attr_init"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "pthread_attr_setstacksize"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "pthread_create"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "pthread_detach"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "pthread_getattr_np"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "pthread_join"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "pthread_key_create"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "pthread_key_delete"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "pthread_mutex_lock"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "pthread_mutex_unlock"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "pthread_self"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "pthread_setname_np"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "pthread_setspecific"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "pthread_sigmask"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "pwrite64"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "read"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "readdir"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "readdir64"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "readlink"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "readv"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "realloc"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "realpath"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "recv"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "recvmsg"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "rename"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "renameat"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "rewinddir"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "rmdir"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "sched_getaffinity"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "sched_getscheduler"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "sched_yield"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "sd_get_sessions"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "sd_session_get_display"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "sd_session_get_remote_host"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "sd_session_get_seat"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "sd_session_get_start_time"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "sd_session_get_tty"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "sd_session_get_type"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "sd_session_get_uid"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "security_check_context"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "security_check_context_raw"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "security_compute_create_name"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "security_compute_create_name_raw"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "sem_init"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "sem_post"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "sem_wait"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "send"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "sendfile64"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "sendmsg"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "setenv"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "setexeccon"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "setexeccon_raw"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "setfilecon"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "setfilecon_raw"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "setgid"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "setgroups"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "sethostname"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "setlocale"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "setpgid"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "setpriority"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "setsid"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "setuid"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "setutxent"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "sigaction"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "sigaddset"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "sigaltstack"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "sigemptyset"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "sigfillset"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "signal"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "sigprocmask"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "sigwait"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "socket"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "socketpair"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "splice"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "stat64"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "statfs"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "statx"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "strerror"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "string_to_security_class"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "strlen"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "symlink"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "symlinkat"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "sync"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "syscall"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "sysconf"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "sysinfo"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "tcgetattr"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "tcsetattr"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "tee"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "timer_create"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "timer_delete"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "timer_settime"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "tolower"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "toupper"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "ttyname_r"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "umask"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "uname"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "unlink"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "unlinkat"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "unsetenv"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "utimensat"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "utmpxname"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "waitid"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "waitpid"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "write"
+  },
+  {
+    "module": "sleep",
+    "module_base": "0x5bd9c5e0b000",
+    "import": "writev"
+  }
+]

@@ -1,0 +1,394 @@
+[
+  {
+    "base": "0x5bd9c5e0b000",
+    "end": "0x5bd9c5eff000",
+    "size": 999424,
+    "perms": "r--p",
+    "pathname": "/usr/lib/cargo/bin/coreutils/sleep"
+  },
+  {
+    "base": "0x5bd9c5eff000",
+    "end": "0x5bd9c63cf000",
+    "size": 5046272,
+    "perms": "r-xp",
+    "pathname": "/usr/lib/cargo/bin/coreutils/sleep"
+  },
+  {
+    "base": "0x5bd9c63cf000",
+    "end": "0x5bd9c67e1000",
+    "size": 4268032,
+    "perms": "r--p",
+    "pathname": "/usr/lib/cargo/bin/coreutils/sleep"
+  },
+  {
+    "base": "0x5bd9c67e1000",
+    "end": "0x5bd9c6947000",
+    "size": 1466368,
+    "perms": "r--p",
+    "pathname": "/usr/lib/cargo/bin/coreutils/sleep"
+  },
+  {
+    "base": "0x5bd9c6947000",
+    "end": "0x5bd9c694d000",
+    "size": 24576,
+    "perms": "rw-p",
+    "pathname": "/usr/lib/cargo/bin/coreutils/sleep"
+  },
+  {
+    "base": "0x5bd9c694d000",
+    "end": "0x5bd9c694e000",
+    "size": 4096,
+    "perms": "rw-p",
+    "pathname": ""
+  },
+  {
+    "base": "0x5bd9df635000",
+    "end": "0x5bd9df656000",
+    "size": 135168,
+    "perms": "rw-p",
+    "pathname": "[heap]"
+  },
+  {
+    "base": "0x7511e6200000",
+    "end": "0x7511e6228000",
+    "size": 163840,
+    "perms": "r--p",
+    "pathname": "/usr/lib/x86_64-linux-gnu/libc.so.6"
+  },
+  {
+    "base": "0x7511e6228000",
+    "end": "0x7511e63c0000",
+    "size": 1671168,
+    "perms": "r-xp",
+    "pathname": "/usr/lib/x86_64-linux-gnu/libc.so.6"
+  },
+  {
+    "base": "0x7511e63c0000",
+    "end": "0x7511e640e000",
+    "size": 319488,
+    "perms": "r--p",
+    "pathname": "/usr/lib/x86_64-linux-gnu/libc.so.6"
+  },
+  {
+    "base": "0x7511e640e000",
+    "end": "0x7511e6412000",
+    "size": 16384,
+    "perms": "r--p",
+    "pathname": "/usr/lib/x86_64-linux-gnu/libc.so.6"
+  },
+  {
+    "base": "0x7511e6412000",
+    "end": "0x7511e6414000",
+    "size": 8192,
+    "perms": "rw-p",
+    "pathname": "/usr/lib/x86_64-linux-gnu/libc.so.6"
+  },
+  {
+    "base": "0x7511e6414000",
+    "end": "0x7511e6421000",
+    "size": 53248,
+    "perms": "rw-p",
+    "pathname": ""
+  },
+  {
+    "base": "0x7511e64b6000",
+    "end": "0x7511e64b8000",
+    "size": 8192,
+    "perms": "rw-p",
+    "pathname": ""
+  },
+  {
+    "base": "0x7511e64b8000",
+    "end": "0x7511e64bb000",
+    "size": 12288,
+    "perms": "r--p",
+    "pathname": "/usr/lib/x86_64-linux-gnu/libpcre2-8.so.0.14.0"
+  },
+  {
+    "base": "0x7511e64bb000",
+    "end": "0x7511e6537000",
+    "size": 507904,
+    "perms": "r-xp",
+    "pathname": "/usr/lib/x86_64-linux-gnu/libpcre2-8.so.0.14.0"
+  },
+  {
+    "base": "0x7511e6537000",
+    "end": "0x7511e6562000",
+    "size": 176128,
+    "perms": "r--p",
+    "pathname": "/usr/lib/x86_64-linux-gnu/libpcre2-8.so.0.14.0"
+  },
+  {
+    "base": "0x7511e6562000",
+    "end": "0x7511e6563000",
+    "size": 4096,
+    "perms": "r--p",
+    "pathname": "/usr/lib/x86_64-linux-gnu/libpcre2-8.so.0.14.0"
+  },
+  {
+    "base": "0x7511e6563000",
+    "end": "0x7511e6564000",
+    "size": 4096,
+    "perms": "rw-p",
+    "pathname": "/usr/lib/x86_64-linux-gnu/libpcre2-8.so.0.14.0"
+  },
+  {
+    "base": "0x7511e6564000",
+    "end": "0x7511e6566000",
+    "size": 8192,
+    "perms": "rw-p",
+    "pathname": ""
+  },
+  {
+    "base": "0x7511e6566000",
+    "end": "0x7511e6578000",
+    "size": 73728,
+    "perms": "r--p",
+    "pathname": "/usr/lib/x86_64-linux-gnu/libm.so.6"
+  },
+  {
+    "base": "0x7511e6578000",
+    "end": "0x7511e6618000",
+    "size": 655360,
+    "perms": "r-xp",
+    "pathname": "/usr/lib/x86_64-linux-gnu/libm.so.6"
+  },
+  {
+    "base": "0x7511e6618000",
+    "end": "0x7511e668a000",
+    "size": 466944,
+    "perms": "r--p",
+    "pathname": "/usr/lib/x86_64-linux-gnu/libm.so.6"
+  },
+  {
+    "base": "0x7511e668a000",
+    "end": "0x7511e668b000",
+    "size": 4096,
+    "perms": "r--p",
+    "pathname": "/usr/lib/x86_64-linux-gnu/libm.so.6"
+  },
+  {
+    "base": "0x7511e668b000",
+    "end": "0x7511e668c000",
+    "size": 4096,
+    "perms": "rw-p",
+    "pathname": "/usr/lib/x86_64-linux-gnu/libm.so.6"
+  },
+  {
+    "base": "0x7511e668c000",
+    "end": "0x7511e6690000",
+    "size": 16384,
+    "perms": "r--p",
+    "pathname": "/usr/lib/x86_64-linux-gnu/libgcc_s.so.1"
+  },
+  {
+    "base": "0x7511e6690000",
+    "end": "0x7511e66b4000",
+    "size": 147456,
+    "perms": "r-xp",
+    "pathname": "/usr/lib/x86_64-linux-gnu/libgcc_s.so.1"
+  },
+  {
+    "base": "0x7511e66b4000",
+    "end": "0x7511e66b8000",
+    "size": 16384,
+    "perms": "r--p",
+    "pathname": "/usr/lib/x86_64-linux-gnu/libgcc_s.so.1"
+  },
+  {
+    "base": "0x7511e66b8000",
+    "end": "0x7511e66b9000",
+    "size": 4096,
+    "perms": "r--p",
+    "pathname": "/usr/lib/x86_64-linux-gnu/libgcc_s.so.1"
+  },
+  {
+    "base": "0x7511e66b9000",
+    "end": "0x7511e66ba000",
+    "size": 4096,
+    "perms": "rw-p",
+    "pathname": "/usr/lib/x86_64-linux-gnu/libgcc_s.so.1"
+  },
+  {
+    "base": "0x7511e66ba000",
+    "end": "0x7511e66c1000",
+    "size": 28672,
+    "perms": "r--p",
+    "pathname": "/usr/lib/x86_64-linux-gnu/libselinux.so.1"
+  },
+  {
+    "base": "0x7511e66c1000",
+    "end": "0x7511e66e2000",
+    "size": 135168,
+    "perms": "r-xp",
+    "pathname": "/usr/lib/x86_64-linux-gnu/libselinux.so.1"
+  },
+  {
+    "base": "0x7511e66e2000",
+    "end": "0x7511e66e9000",
+    "size": 28672,
+    "perms": "r--p",
+    "pathname": "/usr/lib/x86_64-linux-gnu/libselinux.so.1"
+  },
+  {
+    "base": "0x7511e66e9000",
+    "end": "0x7511e66ea000",
+    "size": 4096,
+    "perms": "r--p",
+    "pathname": "/usr/lib/x86_64-linux-gnu/libselinux.so.1"
+  },
+  {
+    "base": "0x7511e66ea000",
+    "end": "0x7511e66eb000",
+    "size": 4096,
+    "perms": "rw-p",
+    "pathname": "/usr/lib/x86_64-linux-gnu/libselinux.so.1"
+  },
+  {
+    "base": "0x7511e66eb000",
+    "end": "0x7511e66ed000",
+    "size": 8192,
+    "perms": "rw-p",
+    "pathname": ""
+  },
+  {
+    "base": "0x7511e66ed000",
+    "end": "0x7511e6706000",
+    "size": 102400,
+    "perms": "r--p",
+    "pathname": "/usr/lib/x86_64-linux-gnu/libsystemd.so.0.42.0"
+  },
+  {
+    "base": "0x7511e6706000",
+    "end": "0x7511e67bd000",
+    "size": 749568,
+    "perms": "r-xp",
+    "pathname": "/usr/lib/x86_64-linux-gnu/libsystemd.so.0.42.0"
+  },
+  {
+    "base": "0x7511e67bd000",
+    "end": "0x7511e67f7000",
+    "size": 237568,
+    "perms": "r--p",
+    "pathname": "/usr/lib/x86_64-linux-gnu/libsystemd.so.0.42.0"
+  },
+  {
+    "base": "0x7511e67f7000",
+    "end": "0x7511e67ff000",
+    "size": 32768,
+    "perms": "r--p",
+    "pathname": "/usr/lib/x86_64-linux-gnu/libsystemd.so.0.42.0"
+  },
+  {
+    "base": "0x7511e67ff000",
+    "end": "0x7511e6800000",
+    "size": 4096,
+    "perms": "rw-p",
+    "pathname": "/usr/lib/x86_64-linux-gnu/libsystemd.so.0.42.0"
+  },
+  {
+    "base": "0x7511e6800000",
+    "end": "0x7511e6801000",
+    "size": 4096,
+    "perms": "rw-p",
+    "pathname": ""
+  },
+  {
+    "base": "0x7511e681e000",
+    "end": "0x7511e681f000",
+    "size": 4096,
+    "perms": "---p",
+    "pathname": ""
+  },
+  {
+    "base": "0x7511e681f000",
+    "end": "0x7511e6821000",
+    "size": 8192,
+    "perms": "rw-p",
+    "pathname": ""
+  },
+  {
+    "base": "0x7511e6821000",
+    "end": "0x7511e6823000",
+    "size": 8192,
+    "perms": "rw-p",
+    "pathname": ""
+  },
+  {
+    "base": "0x7511e6823000",
+    "end": "0x7511e6827000",
+    "size": 16384,
+    "perms": "r--p",
+    "pathname": "[vvar]"
+  },
+  {
+    "base": "0x7511e6827000",
+    "end": "0x7511e6829000",
+    "size": 8192,
+    "perms": "r--p",
+    "pathname": "[vvar_vclock]"
+  },
+  {
+    "base": "0x7511e6829000",
+    "end": "0x7511e682b000",
+    "size": 8192,
+    "perms": "r-xp",
+    "pathname": "[vdso]"
+  },
+  {
+    "base": "0x7511e682b000",
+    "end": "0x7511e682c000",
+    "size": 4096,
+    "perms": "r--p",
+    "pathname": "/usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2"
+  },
+  {
+    "base": "0x7511e682c000",
+    "end": "0x7511e685b000",
+    "size": 192512,
+    "perms": "r-xp",
+    "pathname": "/usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2"
+  },
+  {
+    "base": "0x7511e685b000",
+    "end": "0x7511e6866000",
+    "size": 45056,
+    "perms": "r--p",
+    "pathname": "/usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2"
+  },
+  {
+    "base": "0x7511e6866000",
+    "end": "0x7511e6868000",
+    "size": 8192,
+    "perms": "r--p",
+    "pathname": "/usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2"
+  },
+  {
+    "base": "0x7511e6868000",
+    "end": "0x7511e6869000",
+    "size": 4096,
+    "perms": "rw-p",
+    "pathname": "/usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2"
+  },
+  {
+    "base": "0x7511e6869000",
+    "end": "0x7511e686a000",
+    "size": 4096,
+    "perms": "rw-p",
+    "pathname": ""
+  },
+  {
+    "base": "0x7ffcbcd07000",
+    "end": "0x7ffcbcd29000",
+    "size": 139264,
+    "perms": "rw-p",
+    "pathname": "[stack]"
+  },
+  {
+    "base": "0xffffffffff600000",
+    "end": "0xffffffffff601000",
+    "size": 4096,
+    "perms": "--xp",
+    "pathname": "[vsyscall]"
+  }
+]

@@ -1,0 +1,331 @@
+[
+  {
+    "dll": "kernel32.dll",
+    "name": "GetProcAddress",
+    "hint": 0,
+    "ordinal": null,
+    "iat_rva": "0x15e160"
+  },
+  {
+    "dll": "kernel32.dll",
+    "name": "LoadLibraryExW",
+    "hint": 0,
+    "ordinal": null,
+    "iat_rva": "0x15e168"
+  },
+  {
+    "dll": "kernel32.dll",
+    "name": "WriteFile",
+    "hint": 0,
+    "ordinal": null,
+    "iat_rva": "0x15e170"
+  },
+  {
+    "dll": "kernel32.dll",
+    "name": "WriteConsoleW",
+    "hint": 0,
+    "ordinal": null,
+    "iat_rva": "0x15e178"
+  },
+  {
+    "dll": "kernel32.dll",
+    "name": "WerSetFlags",
+    "hint": 0,
+    "ordinal": null,
+    "iat_rva": "0x15e180"
+  },
+  {
+    "dll": "kernel32.dll",
+    "name": "WerGetFlags",
+    "hint": 0,
+    "ordinal": null,
+    "iat_rva": "0x15e188"
+  },
+  {
+    "dll": "kernel32.dll",
+    "name": "WaitForMultipleObjects",
+    "hint": 0,
+    "ordinal": null,
+    "iat_rva": "0x15e190"
+  },
+  {
+    "dll": "kernel32.dll",
+    "name": "WaitForSingleObject",
+    "hint": 0,
+    "ordinal": null,
+    "iat_rva": "0x15e198"
+  },
+  {
+    "dll": "kernel32.dll",
+    "name": "VirtualQuery",
+    "hint": 0,
+    "ordinal": null,
+    "iat_rva": "0x15e1a0"
+  },
+  {
+    "dll": "kernel32.dll",
+    "name": "VirtualFree",
+    "hint": 0,
+    "ordinal": null,
+    "iat_rva": "0x15e1a8"
+  },
+  {
+    "dll": "kernel32.dll",
+    "name": "VirtualAlloc",
+    "hint": 0,
+    "ordinal": null,
+    "iat_rva": "0x15e1b0"
+  },
+  {
+    "dll": "kernel32.dll",
+    "name": "TlsAlloc",
+    "hint": 0,
+    "ordinal": null,
+    "iat_rva": "0x15e1b8"
+  },
+  {
+    "dll": "kernel32.dll",
+    "name": "SwitchToThread",
+    "hint": 0,
+    "ordinal": null,
+    "iat_rva": "0x15e1c0"
+  },
+  {
+    "dll": "kernel32.dll",
+    "name": "SuspendThread",
+    "hint": 0,
+    "ordinal": null,
+    "iat_rva": "0x15e1c8"
+  },
+  {
+    "dll": "kernel32.dll",
+    "name": "SetWaitableTimer",
+    "hint": 0,
+    "ordinal": null,
+    "iat_rva": "0x15e1d0"
+  },
+  {
+    "dll": "kernel32.dll",
+    "name": "SetProcessPriorityBoost",
+    "hint": 0,
+    "ordinal": null,
+    "iat_rva": "0x15e1d8"
+  },
+  {
+    "dll": "kernel32.dll",
+    "name": "SetEvent",
+    "hint": 0,
+    "ordinal": null,
+    "iat_rva": "0x15e1e0"
+  },
+  {
+    "dll": "kernel32.dll",
+    "name": "SetErrorMode",
+    "hint": 0,
+    "ordinal": null,
+    "iat_rva": "0x15e1e8"
+  },
+  {
+    "dll": "kernel32.dll",
+    "name": "SetConsoleCtrlHandler",
+    "hint": 0,
+    "ordinal": null,
+    "iat_rva": "0x15e1f0"
+  },
+  {
+    "dll": "kernel32.dll",
+    "name": "RtlVirtualUnwind",
+    "hint": 0,
+    "ordinal": null,
+    "iat_rva": "0x15e1f8"
+  },
+  {
+    "dll": "kernel32.dll",
+    "name": "RtlLookupFunctionEntry",
+    "hint": 0,
+    "ordinal": null,
+    "iat_rva": "0x15e200"
+  },
+  {
+    "dll": "kernel32.dll",
+    "name": "ResumeThread",
+    "hint": 0,
+    "ordinal": null,
+    "iat_rva": "0x15e208"
+  },
+  {
+    "dll": "kernel32.dll",
+    "name": "RaiseFailFastException",
+    "hint": 0,
+    "ordinal": null,
+    "iat_rva": "0x15e210"
+  },
+  {
+    "dll": "kernel32.dll",
+    "name": "PostQueuedCompletionStatus",
+    "hint": 0,
+    "ordinal": null,
+    "iat_rva": "0x15e218"
+  },
+  {
+    "dll": "kernel32.dll",
+    "name": "LoadLibraryExW",
+    "hint": 0,
+    "ordinal": null,
+    "iat_rva": "0x15e220"
+  },
+  {
+    "dll": "kernel32.dll",
+    "name": "SetThreadContext",
+    "hint": 0,
+    "ordinal": null,
+    "iat_rva": "0x15e228"
+  },
+  {
+    "dll": "kernel32.dll",
+    "name": "GetThreadContext",
+    "hint": 0,
+    "ordinal": null,
+    "iat_rva": "0x15e230"
+  },
+  {
+    "dll": "kernel32.dll",
+    "name": "GetSystemInfo",
+    "hint": 0,
+    "ordinal": null,
+    "iat_rva": "0x15e238"
+  },
+  {
+    "dll": "kernel32.dll",
+    "name": "GetSystemDirectoryA",
+    "hint": 0,
+    "ordinal": null,
+    "iat_rva": "0x15e240"
+  },
+  {
+    "dll": "kernel32.dll",
+    "name": "GetStdHandle",
+    "hint": 0,
+    "ordinal": null,
+    "iat_rva": "0x15e248"
+  },
+  {
+    "dll": "kernel32.dll",
+    "name": "GetQueuedCompletionStatusEx",
+    "hint": 0,
+    "ordinal": null,
+    "iat_rva": "0x15e250"
+  },
+  {
+    "dll": "kernel32.dll",
+    "name": "GetProcessAffinityMask",
+    "hint": 0,
+    "ordinal": null,
+    "iat_rva": "0x15e258"
+  },
+  {
+    "dll": "kernel32.dll",
+    "name": "GetProcAddress",
+    "hint": 0,
+    "ordinal": null,
+    "iat_rva": "0x15e260"
+  },
+  {
+    "dll": "kernel32.dll",
+    "name": "GetErrorMode",
+    "hint": 0,
+    "ordinal": null,
+    "iat_rva": "0x15e268"
+  },
+  {
+    "dll": "kernel32.dll",
+    "name": "GetEnvironmentStringsW",
+    "hint": 0,
+    "ordinal": null,
+    "iat_rva": "0x15e270"
+  },
+  {
+    "dll": "kernel32.dll",
+    "name": "GetCurrentThreadId",
+    "hint": 0,
+    "ordinal": null,
+    "iat_rva": "0x15e278"
+  },
+  {
+    "dll": "kernel32.dll",
+    "name": "GetConsoleMode",
+    "hint": 0,
+    "ordinal": null,
+    "iat_rva": "0x15e280"
+  },
+  {
+    "dll": "kernel32.dll",
+    "name": "FreeEnvironmentStringsW",
+    "hint": 0,
+    "ordinal": null,
+    "iat_rva": "0x15e288"
+  },
+  {
+    "dll": "kernel32.dll",
+    "name": "ExitProcess",
+    "hint": 0,
+    "ordinal": null,
+    "iat_rva": "0x15e290"
+  },
+  {
+    "dll": "kernel32.dll",
+    "name": "DuplicateHandle",
+    "hint": 0,
+    "ordinal": null,
+    "iat_rva": "0x15e298"
+  },
+  {
+    "dll": "kernel32.dll",
+    "name": "CreateWaitableTimerExW",
+    "hint": 0,
+    "ordinal": null,
+    "iat_rva": "0x15e2a0"
+  },
+  {
+    "dll": "kernel32.dll",
+    "name": "CreateThread",
+    "hint": 0,
+    "ordinal": null,
+    "iat_rva": "0x15e2a8"
+  },
+  {
+    "dll": "kernel32.dll",
+    "name": "CreateIoCompletionPort",
+    "hint": 0,
+    "ordinal": null,
+    "iat_rva": "0x15e2b0"
+  },
+  {
+    "dll": "kernel32.dll",
+    "name": "CreateEventA",
+    "hint": 0,
+    "ordinal": null,
+    "iat_rva": "0x15e2b8"
+  },
+  {
+    "dll": "kernel32.dll",
+    "name": "CloseHandle",
+    "hint": 0,
+    "ordinal": null,
+    "iat_rva": "0x15e2c0"
+  },
+  {
+    "dll": "kernel32.dll",
+    "name": "AddVectoredExceptionHandler",
+    "hint": 0,
+    "ordinal": null,
+    "iat_rva": "0x15e2c8"
+  },
+  {
+    "dll": "kernel32.dll",
+    "name": "AddVectoredContinueHandler",
+    "hint": 0,
+    "ordinal": null,
+    "iat_rva": "0x15e2d0"
+  }
+]

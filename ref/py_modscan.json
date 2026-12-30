@@ -1,0 +1,58 @@
+[
+  {
+    "base": "0x5bd9c5e0b000",
+    "end": "0x5bd9c694d000",
+    "size": 11804672,
+    "perms": "",
+    "pathname": "/usr/lib/cargo/bin/coreutils/sleep"
+  },
+  {
+    "base": "0x7511e6200000",
+    "end": "0x7511e6414000",
+    "size": 2179072,
+    "perms": "",
+    "pathname": "/usr/lib/x86_64-linux-gnu/libc.so.6"
+  },
+  {
+    "base": "0x7511e64b8000",
+    "end": "0x7511e6564000",
+    "size": 704512,
+    "perms": "",
+    "pathname": "/usr/lib/x86_64-linux-gnu/libpcre2-8.so.0.14.0"
+  },
+  {
+    "base": "0x7511e6566000",
+    "end": "0x7511e668c000",
+    "size": 1204224,
+    "perms": "",
+    "pathname": "/usr/lib/x86_64-linux-gnu/libm.so.6"
+  },
+  {
+    "base": "0x7511e668c000",
+    "end": "0x7511e66ba000",
+    "size": 188416,
+    "perms": "",
+    "pathname": "/usr/lib/x86_64-linux-gnu/libgcc_s.so.1"
+  },
+  {
+    "base": "0x7511e66ba000",
+    "end": "0x7511e66eb000",
+    "size": 200704,
+    "perms": "",
+    "pathname": "/usr/lib/x86_64-linux-gnu/libselinux.so.1"
+  },
+  {
+    "base": "0x7511e66ed000",
+    "end": "0x7511e6800000",
+    "size": 1126400,
+    "perms": "",
+    "pathname": "/usr/lib/x86_64-linux-gnu/libsystemd.so.0.42.0"
+  },
+  {
+    "base": "0x7511e682b000",
+    "end": "0x7511e6869000",
+    "size": 253952,
+    "perms": "",
+    "pathname": "/usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2"
+  }
+]

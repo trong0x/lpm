@@ -1,0 +1,218 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+    branches: [master, main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHONUNBUFFERED: "1"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Static checks: no build needed, fast feedback.
+  # ---------------------------------------------------------------------------
+  lint:
+    name: lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install linters
+        run: python -m pip install --upgrade pip ruff flake8
+
+      - name: Bash syntax check
+        run: bash -n install.sh scripts/difftest.sh
+
+      - name: Python syntax check
+        run: python -m py_compile lpm lowlevel/*.py tools/*.py tests/*.py scripts/*.py
+
+      - name: Ruff
+        run: ruff check .
+
+      - name: Flake8
+        run: flake8 .
+
+  # ---------------------------------------------------------------------------
+  # Build the C++ port and the helper targets (the `scripts/allow`,
+  # `scripts/patched` binaries are needed by the test suite and difftest).
+  # ---------------------------------------------------------------------------
+  build:
+    name: build (C++ port)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install toolchain
+        run: sudo apt-get update && sudo apt-get install -y g++ make binutils
+
+      - name: Build C++ port
+        run: make -C cpp
+
+      - name: Build helper targets
+        run: |
+          g++ -O2 -o scripts/allow scripts/allow.cpp
+          g++ -O2 -fno-builtin -o scripts/patched scripts/patched.cpp
+
+      - name: Smoke test
+        run: |
+          ./cpp/lowlevel-cpp pescan ref/hello.exe --imports --format json >/dev/null
+          ./cpp/lowlevel-cpp procscan --pid $$ --format json >/dev/null
+
+      - name: Upload C++ binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: lowlevel-cpp
+          path: cpp/lowlevel-cpp
+          retention-days: 7
+
+
+
+  # ---------------------------------------------------------------------------
+  # Python unit tests (stdlib only, runs on Linux /proc).
+  # ---------------------------------------------------------------------------
+  test:
+    name: test (python ${{ matrix.python-version }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          allow-prereleases: true
+
+      - name: Build helper targets
+        run: |
+          g++ -O2 -o scripts/allow scripts/allow.cpp
+          g++ -O2 -fno-builtin -o scripts/patched scripts/patched.cpp
+
+      - name: Build C++ port (for parity tests)
+        run: make -C cpp
+
+      - name: Run unittest suite
+        run: python -m unittest discover -s tests -v
+
+  # ---------------------------------------------------------------------------
+  # Parity gate: Python reference vs C++ port must be byte-identical
+  # (stdout and exit code). Depends on the build job.
+  # ---------------------------------------------------------------------------
+  parity:
+    name: parity (python vs cpp)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    needs: [build, test]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: lowlevel-cpp
+          path: cpp
+
+      - name: Ensure executable bit
+        run: chmod +x cpp/lowlevel-cpp
+
+      - name: Build helper targets
+        run: |
+          g++ -O2 -o scripts/allow scripts/allow.cpp
+          g++ -O2 -fno-builtin -o scripts/patched scripts/patched.cpp
+
+      - name: Run differential test
+        run: bash scripts/difftest.sh
+
+      - name: Upload difftest report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: difftest-report
+          path: /tmp/difftest_result.txt
+          retention-days: 7
+
+
+  # ---------------------------------------------------------------------------
+  # End-to-end install check: the one-command installer must succeed and the
+  # `lpm` front-end must work on a clean checkout.
+  # ---------------------------------------------------------------------------
+  install:
+    name: install.sh (e2e)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    needs: [build]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run the installer
+        run: |
+          make -C cpp
+          ./install.sh --no-path
+
+      - name: Smoke test `lpm`
+        run: |
+          ./lpm --help >/dev/null
+          ./lpm ps >/dev/null
+          ./lpm mod $$ -j >/dev/null
+          ./lpm pe ref/hello.exe -i >/dev/null
+
+  # ---------------------------------------------------------------------------
+  # Release: when a tag v* is pushed, build + test + publish a GitHub Release
+  # with the C++ binary and source archive.
+  # ---------------------------------------------------------------------------
+  release:
+    name: release
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    needs: [lint, build, test, parity, install]
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build release artifacts
+        run: |
+          make -C cpp
+          chmod +x lpm install.sh
+          tar -czf lowlevel-src.tar.gz --exclude=.venv --exclude=.git .
+          cp cpp/lowlevel-cpp lowlevel-cpp
+
+      - name: Create GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            lowlevel-cpp
+            lowlevel-src.tar.gz

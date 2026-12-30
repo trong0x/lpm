@@ -1,0 +1,220 @@
+#!/usr/bin/env python3
+"""lpm - low-level process / memory analysis (short nmap-style front-end).
+
+One short command instead of the long per-tool paths:
+
+  lpm ps   [<name>]                     process list / filter by name
+  lpm ps   <pid> {-t|-T}                threads (-t) / parent tree (-T) of a pid
+  lpm mod  <pid> [-m]                   loaded modules (-m: raw mappings)
+  lpm mem  <pid> [-w|-x]                memory map (-w RWX, -x anon-exec)
+  lpm mem  <pid> -s <hex> [-n N] [-S N] memory search for a byte pattern
+  lpm api  <pid> <module> [-s sym]      resolve symbol / [-l] list / [-a addr]
+  lpm api  <pid> <module> -l -f sub     filter the export list
+  lpm imp  <pid> [-c module]            imports (GOT/PLT) per module
+  lpm hook <pid> [-c module]            disk-vs-memory hook detection
+  lpm pe   <file> [-i|-e]               static PE analysis (imports/exports)
+
+Global flags (any position):
+  -j, --json     JSON output (same as --format json)
+  --csv          CSV output
+  -C, --cpp      use the C++ port (cpp/lowlevel-cpp) instead of Python
+  -h, --help     this text
+
+Exit codes: 0 clean/ok, 1 findings (hookscan), 2 could not scan / incomplete.
+"""
+from __future__ import annotations
+
+import os
+import signal
+import subprocess
+import sys
+
+ROOT = os.path.dirname(os.path.abspath(os.path.realpath(__file__)))
+CPP_BIN = os.path.join(ROOT, "cpp", "lowlevel-cpp")
+TOOLS = os.path.join(ROOT, "tools")
+
+# command -> underlying tool
+CMD_TOOL = {
+    "ps": "procscan", "proc": "procscan", "p": "procscan",
+    "mod": "modscan", "modules": "modscan",
+    "mem": "memscan", "memory": "memscan",
+    "api": "apiresolve", "sym": "apiresolve",
+    "imp": "importscan", "imports": "importscan",
+    "hook": "hookscan", "hooks": "hookscan",
+    "pe": "pescan",
+}
+
+
+def _usage() -> str:
+    return __doc__.split("Exit codes", 1)[0].rstrip() + "\n"
+
+
+def _isdigit(s: str) -> bool:
+    return s.isdigit()
+
+
+def build(tool: str, args: list[str]) -> tuple[list[str], int | None]:
+    """Translate short lpm args into the underlying tool's CLI.
+
+    Returns (argv, None) to run, or ([], code) to exit with `code`.
+    """
+    # ---- procscan: <name> | <pid> [-t|-T] -------------------------------
+    if tool == "procscan":
+        out: list[str] = []
+        i, pos = 0, []
+        while i < len(args):
+            a = args[i]
+            if a in ("-p", "--pid") and i + 1 < len(args):
+                out += ["--pid", args[i + 1]]; i += 2; continue
+            if a in ("-t", "--threads"):
+                out.append("--threads"); i += 1; continue
+            if a in ("-T", "--tree"):
+                out.append("--tree"); i += 1; continue
+            if a in ("-n", "--name") and i + 1 < len(args):
+                out += ["--name", args[i + 1]]; i += 2; continue
+            if _isdigit(a) and not pos:
+                out += ["--pid", a]; i += 1; continue
+            pos.append(a); i += 1
+        if pos and "--pid" not in out:
+            out += ["--name", pos[0]]
+        return out, None
+
+    # ---- modscan: <pid> [-m] --------------------------------------------
+    if tool == "modscan":
+        out, i = [], 0
+        while i < len(args):
+            a = args[i]
+            if a in ("-m", "--mappings"):
+                out.append("--mappings"); i += 1; continue
+            if a in ("-p", "--pid") and i + 1 < len(args):
+                out += ["--pid", args[i + 1]]; i += 2; continue
+            if _isdigit(a) and "--pid" not in out:
+                out += ["--pid", a]; i += 1; continue
+            i += 1
+        return out, None
+
+    # ---- memscan: <pid> [-w|-x] | -s <hex> [-n N] [-S N] ----------------
+    if tool == "memscan":
+        out, i, pid = [], 0, None
+        while i < len(args):
+            a = args[i]
+            if a in ("-w", "--rwx"):
+                out.append("--rwx"); i += 1; continue
+            if a in ("-x", "--anon-exec"):
+                out.append("--anon-exec"); i += 1; continue
+            if a in ("-s", "--scan", "--scan-hex") and i + 1 < len(args):
+                out += ["--scan-hex", args[i + 1]]; i += 2; continue
+            if a in ("-n", "--limit") and i + 1 < len(args):
+                out += ["--limit", args[i + 1]]; i += 2; continue
+            if a in ("-S", "--max-size") and i + 1 < len(args):
+                out += ["--max-size", args[i + 1]]; i += 2; continue
+            if a in ("-p", "--pid") and i + 1 < len(args):
+                out += ["--pid", args[i + 1]]; i += 2; continue
+            if _isdigit(a) and pid is None:
+                pid = a; out += ["--pid", a]; i += 1; continue
+            i += 1
+        return out, None
+
+    # ---- apiresolve: <pid> <module> [-s sym] [-l] [-f sub] [-a addr] ----
+    if tool == "apiresolve":
+        opts, i, pos = [], 0, []
+        while i < len(args):
+            a = args[i]
+            if a in ("-s", "--symbol") and i + 1 < len(args):
+                opts += ["--symbol", args[i + 1]]; i += 2; continue
+            if a in ("-a", "--address") and i + 1 < len(args):
+                opts += ["--address", args[i + 1]]; i += 2; continue
+            if a in ("-l", "--list"):
+                opts.append("--list"); i += 1; continue
+            if a in ("-f", "--filter") and i + 1 < len(args):
+                opts += ["--filter", args[i + 1]]; i += 2; continue
+            if a in ("-c", "--module") and i + 1 < len(args):
+                pos.append(args[i + 1]); i += 2; continue
+            if a in ("-p", "--pid") and i + 1 < len(args):
+                pos.insert(0, args[i + 1]); i += 2; continue
+            pos.append(a); i += 1
+        nums = [p for p in pos if _isdigit(p)]
+        names = [p for p in pos if not _isdigit(p)]
+        out: list[str] = []
+        if nums:
+            out += ["--pid", nums[0]]
+        if names:
+            out += ["--module", names[0]]
+        return out + opts, None
+
+    # ---- pescan: <file> [-i|-e] ------------------------------------------
+    if tool == "pescan":
+        out = []
+        for a in args:
+            if a in ("-i", "--imports"):
+                out.append("--imports")
+            elif a in ("-e", "--exports"):
+                out.append("--exports")
+            else:
+                out.append(a)
+        return out, None
+
+    # ---- hookscan / importscan: <pid> [-c module] ------------------------
+    if tool in ("hookscan", "importscan"):
+        out, i, pid = [], 0, None
+        while i < len(args):
+            a = args[i]
+            if a in ("-c", "-m", "--module") and i + 1 < len(args):
+                out += ["--module", args[i + 1]]; i += 2; continue
+            if a in ("-p", "--pid") and i + 1 < len(args):
+                out += ["--pid", args[i + 1]]; i += 2; continue
+            if _isdigit(a) and pid is None:
+                pid = a; out += ["--pid", a]; i += 1; continue
+            i += 1
+        return out, None
+
+    return args, None
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    fmt = None
+    use_cpp = os.environ.get("LPM_IMPL", "").lower() in ("cpp", "c++", "native")
+    rest: list[str] = []
+    for a in argv:
+        if a in ("-j", "--json"):
+            fmt = "json"
+        elif a == "--csv":
+            fmt = "csv"
+        elif a in ("-C", "--cpp"):
+            use_cpp = True
+        else:
+            rest.append(a)
+    if not rest or rest[0] in ("-h", "--help"):
+        sys.stdout.write(_usage())
+        return 0
+    cmd = rest[0]
+    if cmd not in CMD_TOOL:
+        sys.stderr.write(f"lpm: unknown command '{cmd}'\n")
+        sys.stderr.write("commands: ps mod mem api imp hook pe\n")
+        return 2
+    tool = CMD_TOOL[cmd]
+    tool_args, early = build(tool, rest[1:])
+    if early is not None:
+        sys.stderr.write(f"lpm {cmd}: missing arguments\n")
+        return early
+    if fmt:
+        tool_args = tool_args + ["--format", fmt]
+    if use_cpp and not os.access(CPP_BIN, os.X_OK):
+        sys.stderr.write(f"lpm: C++ binary missing: {CPP_BIN} (run ./install.sh)\n")
+        return 2
+    cmdv = [CPP_BIN, tool, *tool_args] if use_cpp else \
+        [sys.executable, os.path.join(TOOLS, tool + ".py"), *tool_args]
+    # Let children die quietly on a closed pipe (e.g. `lpm ... | head`).
+    try:
+        signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+    except (AttributeError, ValueError):
+        pass
+    try:
+        return subprocess.call(cmdv)
+    except KeyboardInterrupt:
+        return 130
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

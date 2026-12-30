@@ -1,0 +1,19 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# C++ build artifacts
+*.o
+cpp/lowlevel-cpp
+
+# Compiled helper binaries
+scripts/allow
+scripts/patched
+
+# CI / tooling caches
+.ruff_cache/
+
+# Archives / local bundles
+*.zip
+

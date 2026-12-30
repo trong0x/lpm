@@ -1,0 +1,14 @@
+# Normalize line endings across platforms.
+* text=auto
+
+# Keep the shell installers LF even on Windows.
+*.sh text eol=lf
+install.sh text eol=lf
+lpm text eol=lf
+
+# Windows binaries used as PE test fixtures.
+*.exe binary
+
+# Mark the C++ port as C++17
+*.cpp text
+*.hpp text

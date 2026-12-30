@@ -1,0 +1,7 @@
+{
+  "pid": 122544,
+  "module": "/usr/lib/x86_64-linux-gnu/libc.so.6",
+  "symbol": "malloc",
+  "address": "0x7511e62b4f50",
+  "module_base": "0x7511e6200000"
+}
