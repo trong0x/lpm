@@ -29,6 +29,9 @@ def cmd_modules(args) -> int:
         return 2
     if args.mappings:
         rows = [x.as_dict() for x in m]
+        if args.format != "json":
+            # Table/CSV columns are keyed "base"; the JSON rows keep "start".
+            rows = [dict(r, base=r["start"]) for r in rows]
         emit(rows, FIELDS, fmt=args.format)
         return 0
 
