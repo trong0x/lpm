@@ -522,6 +522,12 @@ static int cmd_memscan_scan(const std::string& fmt, int pid,
 // Mirrors Python tools/hookscan.py: compare the on-disk .text section (and the
 // prologues of exported .dynsym functions, STT_FUNC) of each mapped ELF64
 // module against the live bytes in /proc/<pid>/mem (read via pread64 chunks).
+// Every row carries a `kind`: "text-patch" for a .text byte difference, and
+// the same non-.text kinds the Python reference reports (anon-exec, ...).
+static const char* KIND_TEXT = "text-patch";
+static const char* KIND_ANON = "anon-exec";
+static const char* ANON_MODULE = "[anon]";
+
 static std::string bytes_hex(const char* p, size_t n) {
     static const char* d = "0123456789abcdef";
     std::string out;
@@ -654,6 +660,7 @@ static std::vector<Row> hookscan_rows_for_module(int pid, const std::string& pat
         r.push_back({"offset", JVal::str(hex_lower(off))});
         r.push_back({"disk_bytes", JVal::str(bytes_hex(disk.data() + off, len))});
         r.push_back({"mem_bytes", JVal::str(bytes_hex(mem.data() + off, len))});
+        r.push_back({"kind", JVal::str(KIND_TEXT)});
         rows.push_back(std::move(r));
     };
     // Row index by offset, for merging prologue rows into .text diff rows.
@@ -785,6 +792,50 @@ static bool find_module_in(
     const std::string& module, std::string& out_path,
     std::vector<std::string>& candidates);
 
+// Python hookscan._no_backing_file: a maps pathname that is not a file on
+// disk (empty, memfd, shared anonymous /dev/zero) -- decided from the maps
+// entry only, never from the process name. "[...]" pseudo-mappings excluded.
+static bool no_backing_file(const std::string& p) {
+    if (!p.empty() && p[0] == '[') return false;
+    if (p.empty()) return true;
+    return p.compare(0, 7, "/memfd:") == 0 ||
+           p.compare(0, 9, "/dev/zero") == 0;
+}
+
+// One row for an executable mapping that has no file behind it (same as
+// Python hookscan._anon_exec_row).
+static Row anon_exec_row(const Mapping& m) {
+    Row r;
+    r.push_back({"module", JVal::str(ANON_MODULE)});
+    r.push_back({"symbol", JVal::null()});
+    r.push_back({"va", JVal::str(hex_lower(m.start))});
+    r.push_back({"offset", JVal::str("0x0")});
+    r.push_back({"disk_bytes", JVal::str("")});
+    r.push_back({"mem_bytes", JVal::str("")});
+    r.push_back({"kind", JVal::str(KIND_ANON)});
+    return r;
+}
+
+// stderr line for a row whose kind does not set the exit code (mirrors
+// Python hookscan._warning).
+static void warn_row(const Row& r) {
+    auto get = [&](const std::string& key) -> std::string {
+        for (const auto& kv : r)
+            if (kv.first == key) return kv.second.s;
+        return "";
+    };
+    const std::string kind = get("kind");
+    if (kind == KIND_ANON) {
+        fprintf(stderr,
+                "warning: %s: %s %s (not counted: clean processes map "
+                "anonymous executable memory)\n",
+                kind.c_str(), get("module").c_str(), get("va").c_str());
+        return;
+    }
+    fprintf(stderr, "warning: %s: %s %s (not counted)\n", kind.c_str(),
+            get("module").c_str(), get("va").c_str());
+}
+
 static int cmd_hookscan(const std::string& fmt, int pid,
                         const std::string& module) {
     bool ok = false;
@@ -794,6 +845,16 @@ static int cmd_hookscan(const std::string& fmt, int pid,
     if (!ok) {
         fprintf(stderr, "cannot read /proc/%d/maps\n", pid);
         return 2;
+    }
+    // A memfd or a MAP_SHARED|MAP_ANONYMOUS mapping has a pathname in maps but
+    // no file on disk: it is not a module to compare against a file, it is
+    // anonymous executable code (reported as anon-exec below). Drop it so it
+    // is not read as an ELF.
+    {
+        decltype(ranges) kept;
+        for (const auto& kv : ranges)
+            if (!no_backing_file(kv.first)) kept.push_back(kv);
+        ranges = kept;
     }
     if (!module.empty()) {
         std::string chosen;
@@ -825,19 +886,53 @@ static int cmd_hookscan(const std::string& fmt, int pid,
                              std::make_pair(kv.first, kv.second.second));
     }
     std::sort(ordered.begin(), ordered.end());
-    std::vector<Row> rows;
+    // (start, rows) entries: modules by their lowest mapping, then anonymous
+    // executable mappings by their own start address (same order as Python).
+    std::vector<std::pair<uint64_t, std::vector<Row>>> entries;
     bool incomplete = false;
     for (const auto& e : ordered) {
         bool inc = false;
         auto sub = hookscan_rows_for_module(pid, e.second.first, e.first,
                                             e.second.second, inc);
-        rows.insert(rows.end(), sub.begin(), sub.end());
+        entries.emplace_back(e.first, std::move(sub));
         if (inc) incomplete = true;
     }
+    if (module.empty()) {
+        // Anonymous executable mappings are not modules (no file, no .text to
+        // compare); they are only reported when the whole process is scanned.
+        // A memfd and a MAP_SHARED|MAP_ANONYMOUS mapping are in this group
+        // too, decided from the maps entry (no_backing_file).
+        for (const auto& m : read_maps(pid)) {
+            if (m.executable() && no_backing_file(m.pathname)) {
+                entries.emplace_back(m.start,
+                                     std::vector<Row>{anon_exec_row(m)});
+            }
+        }
+    }
+    std::stable_sort(entries.begin(), entries.end(),
+                     [](const std::pair<uint64_t, std::vector<Row>>& a,
+                        const std::pair<uint64_t, std::vector<Row>>& b) {
+                         return a.first < b.first;
+                     });
+    std::vector<Row> rows;
+    for (auto& e : entries)
+        rows.insert(rows.end(), e.second.begin(), e.second.end());
     emit_rows(fmt, rows, {"module", "symbol", "va", "offset",
-                          "disk_bytes", "mem_bytes"});
-    if (incomplete) return rows.empty() ? 2 : 1;
-    return rows.empty() ? 0 : 1;
+                          "disk_bytes", "mem_bytes", "kind"});
+    // Findings take precedence over an incomplete scan: exit 1 when a
+    // text-patch was found, 2 only when the scan was incomplete and nothing
+    // was found. Kinds that do not count as findings (anon-exec) are warned
+    // about on stderr and leave the exit code alone.
+    size_t findings = 0;
+    for (const auto& r : rows) {
+        std::string kind;
+        for (const auto& kv : r)
+            if (kv.first == "kind") kind = kv.second.s;
+        if (kind == KIND_TEXT) findings++;
+        else warn_row(r);
+    }
+    if (findings) return 1;
+    return incomplete ? 2 : 0;
 }
 // ---- apiresolve ---------------------------------------------------------
 // Find a module in module_ranges: exact path, then exact basename, then a

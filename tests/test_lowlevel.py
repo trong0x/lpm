@@ -877,6 +877,348 @@ int main(int argc, char** argv) {
             proc_.wait()
 
 
+class TestHookscanAnonExec(unittest.TestCase):
+    """kind=anon-exec: executable mappings with no backing file.
+
+    An executable mapping whose pathname is empty has no file behind it (a
+    JIT pool, a copied stub). It is reported as a row with kind "anon-exec",
+    and that kind does not set the exit code: clean processes (node) map
+    anonymous executable memory too, which is the measured false positive in
+    the README. [vdso] and [vsyscall] are named pseudo-mappings, not files,
+    and are excluded.
+    """
+
+    ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    CPP = os.path.join(ROOT, "cpp", "lowlevel-cpp")
+    TARGETS = os.path.join(ROOT, "tests", "targets")
+
+    # Patches libc!getuid in memory and maps an anonymous executable page, so
+    # one scan has both kinds.
+    PATCH_ANON_SRC = r"""
+#include <sys/prctl.h>
+#include <sys/mman.h>
+#include <unistd.h>
+#include <cstdio>
+#include <cstring>
+int main() {
+    prctl(PR_SET_PTRACER, PR_SET_PTRACER_ANY, 0, 0, 0);
+    void* p = (void*)&getuid;
+    long ps = sysconf(_SC_PAGESIZE);
+    void* page = (void*)((unsigned long)p & ~(unsigned long)(ps - 1));
+    if (mprotect(page, ps, PROT_READ | PROT_WRITE | PROT_EXEC) == 0) {
+        unsigned char* fn = (unsigned char*)p;
+        fn[0] = 0xE9;
+        fn[1] = 0x11; fn[2] = 0x22; fn[3] = 0x33; fn[4] = 0x44;
+        mprotect(page, ps, PROT_READ | PROT_EXEC);
+    }
+    void* m = mmap(0, 4096, PROT_READ | PROT_WRITE | PROT_EXEC,
+                   MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    unsigned char stub[] = { 0xB8, 0x44, 0x33, 0x22, 0x11, 0xC3 };
+    if (m != MAP_FAILED) memcpy(m, stub, sizeof(stub));
+    printf("ready\n");
+    fflush(stdout);
+    pause();
+    return 0;
+}
+"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmpdir = tempfile.mkdtemp(prefix="lpm_anon")
+        cls.anon = cls._build("anon_exec.cpp", "anon_exec")
+        cls.clean = cls._build("clean_target.cpp", "clean_target")
+        cls.built = cls.anon is not None and cls.clean is not None
+
+    @classmethod
+    def _build(cls, src, name):
+        out = os.path.join(cls.tmpdir, name)
+        r = subprocess.run(
+            ["g++", "-O2", "-o", out, os.path.join(cls.TARGETS, src)],
+            capture_output=True, text=True)
+        return out if r.returncode == 0 else None
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmpdir, ignore_errors=True)
+
+    def _start(self, exe):
+        proc_ = subprocess.Popen([exe], stdout=subprocess.PIPE)
+
+        def stop():
+            if proc_.poll() is None:
+                proc_.kill()
+            proc_.wait()
+            proc_.stdout.close()
+
+        self.addCleanup(stop)
+        line = proc_.stdout.readline()
+        self.assertIn(b"ready", line)
+        return proc_
+
+    def _py(self, *args):
+        return subprocess.run(
+            [sys.executable, os.path.join(self.ROOT, "tools", "hookscan.py"),
+             *args], capture_output=True, text=True)
+
+    def _cpp(self, *args):
+        if not os.access(self.CPP, os.X_OK):
+            self.skipTest("cpp binary not built")
+        return subprocess.run([self.CPP, "hookscan", *args],
+                              capture_output=True, text=True)
+
+    @staticmethod
+    def _anon_ranges(pid):
+        """(start, end) of executable mappings whose pathname is empty."""
+        out = []
+        with open(f"/proc/{pid}/maps") as f:
+            for line in f:
+                parts = line.split(None, 5)
+                if len(parts) < 5 or "x" not in parts[1]:
+                    continue
+                pathname = parts[5].strip() if len(parts) > 5 else ""
+                if pathname:
+                    continue
+                start, _, end = parts[0].partition("-")
+                out.append((int(start, 16), int(end, 16)))
+        return out
+
+    def test_anon_exec_mapping_is_reported_with_kind(self):
+        if not self.built:
+            self.skipTest("cannot build the targets (g++ missing)")
+        proc_ = self._start(self.anon)
+        ranges = self._anon_ranges(proc_.pid)
+        self.assertTrue(ranges, "target has no anonymous executable mapping")
+        r = self._py("--pid", str(proc_.pid), "--format", "json")
+        rows = json.loads(r.stdout)
+        self.assertTrue(rows, "anonymous executable mapping not reported")
+        anon = [row for row in rows if row.get("kind") == "anon-exec"]
+        self.assertEqual(len(anon), len(ranges),
+                         f"expected one row per anon-exec mapping: {rows}")
+        self.assertEqual(sorted(int(row["va"], 16) for row in anon),
+                         sorted(start for start, _ in ranges), rows)
+        for row in anon:
+            self.assertEqual(row["module"], "[anon]")
+            self.assertIsNone(row["symbol"])
+            self.assertEqual(row["offset"], "0x0")
+            self.assertEqual(row["disk_bytes"], "")
+            self.assertEqual(row["mem_bytes"], "")
+        # Not a finding: clean processes have anon-exec mappings too, so the
+        # row is a warning on stderr and the exit code stays 0.
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("warning: anon-exec", r.stderr)
+        # The C++ port agrees byte for byte.
+        cc = self._cpp("--pid", str(proc_.pid), "--format", "json")
+        self.assertEqual(r.stdout, cc.stdout)
+        self.assertEqual(cc.returncode, r.returncode)
+        self.assertIn("warning: anon-exec", cc.stderr)
+
+    def test_clean_target_has_no_anon_exec_row(self):
+        if not self.built:
+            self.skipTest("cannot build the targets (g++ missing)")
+        proc_ = self._start(self.clean)
+        if self._anon_ranges(proc_.pid):
+            self.skipTest("clean target has an anonymous executable mapping")
+        r = self._py("--pid", str(proc_.pid), "--format", "json")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(json.loads(r.stdout), [])
+        self.assertNotIn("anon-exec", r.stderr)
+        cc = self._cpp("--pid", str(proc_.pid), "--format", "json")
+        self.assertEqual(r.stdout, cc.stdout)
+        self.assertEqual(cc.returncode, 0, cc.stderr)
+
+    def test_vdso_and_vsyscall_are_not_reported(self):
+        """[vdso] and [vsyscall] are executable pseudo-mappings, not files."""
+        if not self.built:
+            self.skipTest("cannot build the targets (g++ missing)")
+        proc_ = self._start(self.clean)
+        with open(f"/proc/{proc_.pid}/maps") as f:
+            text = f.read()
+        self.assertIn("[vdso]", text)
+        r = self._py("--pid", str(proc_.pid), "--format", "json")
+        self.assertNotIn("[vdso]", r.stdout)
+        self.assertNotIn("[vsyscall]", r.stdout)
+
+    def test_clean_node_shows_anon_exec_false_positive(self):
+        """Why anon-exec does not set the exit code: a clean `node` process
+        has anonymous executable mappings (JIT code). Measured, not assumed:
+        when node is not installed the test is skipped."""
+        if not self.built:
+            self.skipTest("cannot build the targets (g++ missing)")
+        if shutil.which("node") is None:
+            self.skipTest("node is not installed")
+        proc_ = subprocess.Popen(
+            ["node", "-e", "setTimeout(() => {}, 30000)"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.addCleanup(proc_.wait)
+        self.addCleanup(proc_.kill)
+        rows = []
+        r = None
+        for _ in range(50):
+            time.sleep(0.1)
+            r = self._py("--pid", str(proc_.pid), "--format", "json")
+            rows = json.loads(r.stdout) if r.stdout.strip() else []
+            if any(row.get("kind") == "anon-exec" for row in rows):
+                break
+        anon = [row for row in rows if row.get("kind") == "anon-exec"]
+        if not anon:
+            self.skipTest("node has no anonymous executable mapping here")
+        # A clean process, yet anon-exec rows: not a finding -> exit != 1.
+        self.assertNotEqual(r.returncode, 1, r.stderr)
+        self.assertIn("warning: anon-exec", r.stderr)
+
+    def test_anon_exec_row_does_not_change_a_text_patch_exit(self):
+        """A text-patch still exits 1 when an anon-exec row is also there."""
+        if not self.built:
+            self.skipTest("cannot build the targets (g++ missing)")
+        src = os.path.join(self.tmpdir, "patch_anon.cpp")
+        with open(src, "w") as f:
+            f.write(self.PATCH_ANON_SRC)
+        exe = os.path.join(self.tmpdir, "patch_anon")
+        r = subprocess.run(["g++", "-O2", "-fno-builtin", "-o", exe, src],
+                           capture_output=True, text=True)
+        if r.returncode != 0:
+            self.skipTest("cannot build patch_anon: " + r.stderr)
+        proc_ = self._start(exe)
+        r = self._py("--pid", str(proc_.pid), "--format", "json")
+        self.assertEqual(r.returncode, 1, r.stderr)
+        rows = json.loads(r.stdout)
+        kinds = {row["kind"] for row in rows}
+        self.assertIn("text-patch", kinds)
+        self.assertIn("anon-exec", kinds, rows)
+
+
+class TestHookscanMemfdAndSharedAnon(unittest.TestCase):
+    """kind=anon-exec: executable code whose mapping has no file behind it.
+
+    Two targets measure the cases the empty-pathname rule cannot see, both
+    decided from the /proc/<pid>/maps entry (never from the process name):
+
+      memfd_exec         mmap of a memfd_create file -> "/memfd:<name> (deleted)"
+      mmap_anon_shared   mmap(MAP_SHARED|MAP_ANONYMOUS) -> "/dev/zero (deleted)"
+
+    Neither mapping is a pathname on disk: the memfd is an fd and the shared
+    anonymous page lives in the kernel's shmem. A shared mapping also has no
+    empty pathname, so the plain `pathname == ""` rule missed them both (no
+    row, exit 2: the ELF was looked up at a path that is not a file).
+    """
+
+    ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    CPP = os.path.join(ROOT, "cpp", "lowlevel-cpp")
+    TARGETS = os.path.join(ROOT, "tests", "targets")
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmpdir = tempfile.mkdtemp(prefix="lpm_anon2")
+        cls.bin = {}
+        for src, name in (("memfd_exec.cpp", "memfd_exec"),
+                          ("mmap_anon_shared.cpp", "mmap_anon_shared")):
+            out = os.path.join(cls.tmpdir, name)
+            r = subprocess.run(
+                ["g++", "-O2", "-o", out, os.path.join(cls.TARGETS, src)],
+                capture_output=True, text=True)
+            cls.bin[name] = out if r.returncode == 0 else None
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmpdir, ignore_errors=True)
+
+    def _start(self, exe):
+        proc_ = subprocess.Popen([exe], stdout=subprocess.PIPE)
+
+        def stop():
+            if proc_.poll() is None:
+                proc_.kill()
+            proc_.wait()
+            proc_.stdout.close()
+
+        self.addCleanup(stop)
+        line = proc_.stdout.readline()
+        self.assertIn(b"ready", line)
+        return proc_
+
+    def _py(self, *args):
+        return subprocess.run(
+            [sys.executable, os.path.join(self.ROOT, "tools", "hookscan.py"),
+             *args], capture_output=True, text=True)
+
+    def _cpp(self, *args):
+        if not os.access(self.CPP, os.X_OK):
+            self.skipTest("cpp binary not built")
+        return subprocess.run([self.CPP, "hookscan", *args],
+                              capture_output=True, text=True)
+
+    @staticmethod
+    def _exec_ranges(pid):
+        """(start, perms, pathname) of every executable mapping."""
+        out = []
+        with open(f"/proc/{pid}/maps") as f:
+            for line in f:
+                parts = line.split(None, 5)
+                if len(parts) < 5 or "x" not in parts[1]:
+                    continue
+                pathname = parts[5].strip() if len(parts) > 5 else ""
+                start = int(parts[0].partition("-")[0], 16)
+                out.append((start, parts[1], pathname))
+        return out
+
+    def _check(self, name):
+        """Scan one target: no pathname-backing, one anon-exec row per mapping,
+        exit 0, and the C++ port agrees byte for byte."""
+        exe = self.bin.get(name)
+        if exe is None:
+            self.skipTest(f"cannot build {name} target (g++ missing)")
+        proc_ = self._start(exe)
+        ranges = self._exec_ranges(proc_.pid)
+        # The target's own mapping is there, and it is not an empty pathname
+        # (that is the whole point: the old empty-pathname rule cannot see it).
+        if name == "memfd_exec":
+            target = [r for r in ranges if "(deleted)" in r[2]
+                      and "memfd" in r[2]]
+            self.assertTrue(target, f"no memfd mapping: {ranges}")
+        else:
+            target = [r for r in ranges if r[2] == "/dev/zero (deleted)"]
+            self.assertTrue(target, f"no shared anon mapping: {ranges}")
+            self.assertIn("s", target[0][1],
+                          "MAP_SHARED mapping should be a shared (s) mapping")
+        self.assertNotIn("", {r[2] for r in target},
+                         "target mapping has an empty pathname (wrong case)")
+        r = self._py("--pid", str(proc_.pid), "--format", "json")
+        rows = json.loads(r.stdout) if r.stdout.strip() else []
+        anon = [row for row in rows if row.get("kind") == "anon-exec"]
+        # Every executable mapping with no file behind it is reported: the
+        # target's own mapping and nothing that is file-backed. A file-backed
+        # mapping is one whose pathname starts with "/" and is not a memfd /
+        # "(deleted)" shmem mapping; the kernel's "[...]" pseudo-mappings are
+        # not files and are excluded (vdso/vsyscall).
+        not_files = {start for start, _, p in ranges
+                     if p == "" or p.startswith("[") or "(deleted)" in p}
+        expected = {start for start, perms, p in ranges
+                    if start in not_files and not p.startswith("[")}
+        self.assertEqual({int(row["va"], 16) for row in anon}, expected, rows)
+        for start, perms, pathname in target:
+            row = next((x for x in anon if int(x["va"], 16) == start), None)
+            self.assertIsNotNone(row, f"{pathname} not reported: {rows}")
+            self.assertEqual(row["module"], "[anon]")
+            self.assertIsNone(row["symbol"])
+            self.assertEqual(row["offset"], "0x0")
+            self.assertEqual(row["disk_bytes"], "")
+            self.assertEqual(row["mem_bytes"], "")
+        # Reported (not missed), not a finding: exit 0 with a warning.
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("warning: anon-exec", r.stderr)
+        # The C++ port reports the same rows, byte for byte.
+        cc = self._cpp("--pid", str(proc_.pid), "--format", "json")
+        self.assertEqual(r.stdout, cc.stdout)
+        self.assertEqual(cc.returncode, r.returncode, cc.stderr)
+        self.assertIn("warning: anon-exec", cc.stderr)
+
+    def test_memfd_exec_is_reported_as_anon_exec(self):
+        self._check("memfd_exec")
+
+    def test_mmap_shared_anon_is_reported_as_anon_exec(self):
+        self._check("mmap_anon_shared")
+
+
 class TestChunkedScan(unittest.TestCase):
     """Issue 7: --scan-hex reads 256 KB chunks with pattern overlap."""
 
@@ -2173,8 +2515,9 @@ class TestFormatEveryCommand(unittest.TestCase):
             # /proc/<pid>/mem for this process) and no hook was found.
             ("hookscan", ["--pid", p], 2,
              ("empty", ["module", "symbol", "va", "offset", "disk_bytes",
-                        "mem_bytes"]),
-             ["module", "symbol", "va", "offset", "disk_bytes", "mem_bytes"]),
+                        "mem_bytes", "kind"]),
+             ["module", "symbol", "va", "offset", "disk_bytes", "mem_bytes",
+              "kind"]),
         ]
 
     def _all_cases(self):
