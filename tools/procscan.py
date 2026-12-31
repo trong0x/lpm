@@ -55,11 +55,25 @@ def cmd_tree(args) -> int:
         print(f"no such process: {args.pid}", file=sys.stderr)
         return 2
     chain = proc.ancestors(args.pid, table)
+    kids = proc.children(args.pid, table.values())
+    if args.format == "json":
+        emit({
+            "pid": args.pid,
+            "chain": [{"pid": p.pid, "name": p.name, "exe": p.exe} for p in chain],
+            "children": [{"pid": c.pid, "name": c.name, "exe": c.exe} for c in kids],
+        }, [], fmt="json")
+        return 0
+    if args.format == "csv":
+        rows = [{"role": "chain", "pid": p.pid, "name": p.name, "exe": p.exe}
+                for p in chain]
+        rows += [{"role": "child", "pid": c.pid, "name": c.name, "exe": c.exe}
+                 for c in kids]
+        emit(rows, ["role", "pid", "name", "exe"], fmt="csv")
+        return 0
     print("Parent chain (leaf -> root):")
     for depth, p in enumerate(chain):
         indent = "  " * depth
         print(f"{indent}{p.pid} {p.name}  [{p.exe or '?'}]")
-    kids = proc.children(args.pid, table.values())
     if kids:
         print("\nChildren:")
         for c in kids:
@@ -68,6 +82,9 @@ def cmd_tree(args) -> int:
 
 
 def cmd_threads(args) -> int:
+    if proc.read_process(args.pid) is None:
+        print(f"no such process: {args.pid}", file=sys.stderr)
+        return 2
     threads = proc.read_threads(args.pid)
     rows = [t.as_dict() for t in threads]
     emit(rows, ["tid", "name", "state", "start_addr"], fmt=args.format)
