@@ -21,9 +21,13 @@ Global flags (any position):
   -h, --help     this text
 
 Exit codes: 0 clean/ok, 1 findings (hookscan), 2 could not scan / incomplete.
+Unknown or incomplete arguments print an error and exit 2.
+For `hook`, findings win: 1 if any hook was reported, 2 only when the scan was
+incomplete and nothing was found.
 """
 from __future__ import annotations
 
+import argparse
 import os
 import signal
 import subprocess
@@ -31,7 +35,25 @@ import sys
 
 ROOT = os.path.dirname(os.path.abspath(os.path.realpath(__file__)))
 CPP_BIN = os.path.join(ROOT, "cpp", "lowlevel-cpp")
-TOOLS = os.path.join(ROOT, "tools")
+
+
+def _find_tools() -> str:
+    """The tools/ directory: next to this script (repo checkout) or, when
+    installed with pip, the installed `tools` package."""
+    local = os.path.join(ROOT, "tools")
+    if os.path.isdir(local):
+        return local
+    try:
+        import importlib.util
+        spec = importlib.util.find_spec("tools")
+        if spec is not None and spec.submodule_search_locations:
+            return list(spec.submodule_search_locations)[0]
+    except (ImportError, ValueError):
+        pass
+    return local
+
+
+TOOLS = _find_tools()
 
 # command -> underlying tool
 CMD_TOOL = {
@@ -53,122 +75,183 @@ def _isdigit(s: str) -> bool:
     return s.isdigit()
 
 
-def build(tool: str, args: list[str]) -> tuple[list[str], int | None]:
+def _parser(prog: str) -> argparse.ArgumentParser:
+    # add_help=False: `-h/--help` is a global lpm flag handled in main().
+    # allow_abbrev=False: "--modul" must be an error, not "--module".
+    return argparse.ArgumentParser(prog=prog, add_help=False,
+                                   allow_abbrev=False)
+
+
+def _build_procscan(args: list[str], prog: str) -> tuple[list[str], int | None]:
+    """procscan: [<name>] | <pid> [-t|-T] (or explicit -p/--pid, -n/--name)."""
+    ap = _parser(prog)
+    ap.add_argument("-p", "--pid", dest="pid_opt")
+    ap.add_argument("-n", "--name")
+    ap.add_argument("-t", "--threads", action="store_true")
+    ap.add_argument("-T", "--tree", action="store_true")
+    ap.add_argument("target", nargs="*")
+    ns = ap.parse_args(args)
+    pid, name = ns.pid_opt, ns.name
+    for v in ns.target:
+        if _isdigit(v):
+            if pid is not None:
+                ap.error(f"duplicate pid: {v}")
+            pid = v
+        else:
+            if name is not None:
+                ap.error(f"unexpected argument: {v}")
+            name = v
+    out: list[str] = []
+    if pid is not None:
+        out += ["--pid", pid]
+    if name is not None:
+        out += ["--name", name]
+    if ns.threads:
+        out.append("--threads")
+    if ns.tree:
+        out.append("--tree")
+    return out, None
+
+
+def _build_modscan(args: list[str], prog: str) -> tuple[list[str], int | None]:
+    """modscan: <pid> [-m] (or explicit -p/--pid)."""
+    ap = _parser(prog)
+    ap.add_argument("-p", "--pid", dest="pid_opt")
+    ap.add_argument("-m", "--mappings", action="store_true")
+    ap.add_argument("pid", nargs="?")
+    ns = ap.parse_args(args)
+    pid = ns.pid if ns.pid is not None else ns.pid_opt
+    if pid is None:
+        ap.error("the following arguments are required: pid")
+    out = ["--pid", pid]
+    if ns.mappings:
+        out.append("--mappings")
+    return out, None
+
+
+def _build_memscan(args: list[str], prog: str) -> tuple[list[str], int | None]:
+    """memscan: <pid> [-w|-x] | -s <hex> [-n N] [-S N] (or explicit -p/--pid)."""
+    ap = _parser(prog)
+    ap.add_argument("-p", "--pid", dest="pid_opt")
+    ap.add_argument("-w", "--rwx", action="store_true")
+    ap.add_argument("-x", "--anon-exec", action="store_true")
+    ap.add_argument("-s", "--scan", "--scan-hex", dest="scan_hex", metavar="HEX")
+    ap.add_argument("-n", "--limit", metavar="N")
+    ap.add_argument("-S", "--max-size", dest="max_size", metavar="N")
+    ap.add_argument("pid", nargs="?")
+    ns = ap.parse_args(args)
+    pid = ns.pid if ns.pid is not None else ns.pid_opt
+    if pid is None:
+        ap.error("the following arguments are required: pid")
+    out = ["--pid", pid]
+    if ns.rwx:
+        out.append("--rwx")
+    if ns.anon_exec:
+        out.append("--anon-exec")
+    if ns.scan_hex is not None:
+        out += ["--scan-hex", ns.scan_hex]
+    if ns.limit is not None:
+        out += ["--limit", ns.limit]
+    if ns.max_size is not None:
+        out += ["--max-size", ns.max_size]
+    return out, None
+
+
+def _build_apiresolve(args: list[str], prog: str) -> tuple[list[str], int | None]:
+    """apiresolve: <pid> <module> [-s sym] [-l] [-f sub] [-a addr]."""
+    ap = _parser(prog)
+    ap.add_argument("-p", "--pid", dest="pid_opt")
+    ap.add_argument("-c", "--module", dest="module_opt")
+    ap.add_argument("-s", "--symbol")
+    ap.add_argument("-a", "--address")
+    ap.add_argument("-l", "--list", action="store_true")
+    ap.add_argument("-f", "--filter")
+    ap.add_argument("target", nargs="*")
+    ns = ap.parse_args(args)
+    pid, module = ns.pid_opt, ns.module_opt
+    for v in ns.target:
+        if _isdigit(v):
+            if pid is not None:
+                ap.error(f"duplicate pid: {v}")
+            pid = v
+        else:
+            if module is not None:
+                ap.error(f"duplicate module: {v}")
+            module = v
+    out: list[str] = []
+    if pid is not None:
+        out += ["--pid", pid]
+    if module is not None:
+        out += ["--module", module]
+    if ns.symbol is not None:
+        out += ["--symbol", ns.symbol]
+    if ns.address is not None:
+        out += ["--address", ns.address]
+    if ns.list:
+        out.append("--list")
+    if ns.filter is not None:
+        out += ["--filter", ns.filter]
+    return out, None
+
+
+def _build_pescan(args: list[str], prog: str) -> tuple[list[str], int | None]:
+    """pescan: <file> [-i|-e]."""
+    ap = _parser(prog)
+    ap.add_argument("-i", "--imports", action="store_true")
+    ap.add_argument("-e", "--exports", action="store_true")
+    ap.add_argument("file")
+    ns = ap.parse_args(args)
+    out = [ns.file]
+    if ns.imports:
+        out.append("--imports")
+    if ns.exports:
+        out.append("--exports")
+    return out, None
+
+
+def _build_module_scan(args: list[str], prog: str) -> tuple[list[str], int | None]:
+    """hookscan / importscan: <pid> [-c module] (or explicit -p/--pid)."""
+    ap = _parser(prog)
+    ap.add_argument("-p", "--pid", dest="pid_opt")
+    ap.add_argument("-c", "-m", "--module")
+    ap.add_argument("pid", nargs="?")
+    ns = ap.parse_args(args)
+    pid = ns.pid if ns.pid is not None else ns.pid_opt
+    if pid is None:
+        ap.error("the following arguments are required: pid")
+    out = ["--pid", pid]
+    if ns.module is not None:
+        out += ["--module", ns.module]
+    return out, None
+
+
+_BUILDERS = {
+    "procscan": _build_procscan,
+    "modscan": _build_modscan,
+    "memscan": _build_memscan,
+    "apiresolve": _build_apiresolve,
+    "pescan": _build_pescan,
+    "hookscan": _build_module_scan,
+    "importscan": _build_module_scan,
+}
+
+
+def build(tool: str, args: list[str],
+          prog: str | None = None) -> tuple[list[str], int | None]:
     """Translate short lpm args into the underlying tool's CLI.
 
     Returns (argv, None) to run, or ([], code) to exit with `code`.
+    Unknown or incomplete arguments are reported on stderr by argparse and
+    yield code 2.
     """
-    # ---- procscan: <name> | <pid> [-t|-T] -------------------------------
-    if tool == "procscan":
-        out: list[str] = []
-        i, pos = 0, []
-        while i < len(args):
-            a = args[i]
-            if a in ("-p", "--pid") and i + 1 < len(args):
-                out += ["--pid", args[i + 1]]; i += 2; continue
-            if a in ("-t", "--threads"):
-                out.append("--threads"); i += 1; continue
-            if a in ("-T", "--tree"):
-                out.append("--tree"); i += 1; continue
-            if a in ("-n", "--name") and i + 1 < len(args):
-                out += ["--name", args[i + 1]]; i += 2; continue
-            if _isdigit(a) and not pos:
-                out += ["--pid", a]; i += 1; continue
-            pos.append(a); i += 1
-        if pos and "--pid" not in out:
-            out += ["--name", pos[0]]
-        return out, None
-
-    # ---- modscan: <pid> [-m] --------------------------------------------
-    if tool == "modscan":
-        out, i = [], 0
-        while i < len(args):
-            a = args[i]
-            if a in ("-m", "--mappings"):
-                out.append("--mappings"); i += 1; continue
-            if a in ("-p", "--pid") and i + 1 < len(args):
-                out += ["--pid", args[i + 1]]; i += 2; continue
-            if _isdigit(a) and "--pid" not in out:
-                out += ["--pid", a]; i += 1; continue
-            i += 1
-        return out, None
-
-    # ---- memscan: <pid> [-w|-x] | -s <hex> [-n N] [-S N] ----------------
-    if tool == "memscan":
-        out, i, pid = [], 0, None
-        while i < len(args):
-            a = args[i]
-            if a in ("-w", "--rwx"):
-                out.append("--rwx"); i += 1; continue
-            if a in ("-x", "--anon-exec"):
-                out.append("--anon-exec"); i += 1; continue
-            if a in ("-s", "--scan", "--scan-hex") and i + 1 < len(args):
-                out += ["--scan-hex", args[i + 1]]; i += 2; continue
-            if a in ("-n", "--limit") and i + 1 < len(args):
-                out += ["--limit", args[i + 1]]; i += 2; continue
-            if a in ("-S", "--max-size") and i + 1 < len(args):
-                out += ["--max-size", args[i + 1]]; i += 2; continue
-            if a in ("-p", "--pid") and i + 1 < len(args):
-                out += ["--pid", args[i + 1]]; i += 2; continue
-            if _isdigit(a) and pid is None:
-                pid = a; out += ["--pid", a]; i += 1; continue
-            i += 1
-        return out, None
-
-    # ---- apiresolve: <pid> <module> [-s sym] [-l] [-f sub] [-a addr] ----
-    if tool == "apiresolve":
-        opts, i, pos = [], 0, []
-        while i < len(args):
-            a = args[i]
-            if a in ("-s", "--symbol") and i + 1 < len(args):
-                opts += ["--symbol", args[i + 1]]; i += 2; continue
-            if a in ("-a", "--address") and i + 1 < len(args):
-                opts += ["--address", args[i + 1]]; i += 2; continue
-            if a in ("-l", "--list"):
-                opts.append("--list"); i += 1; continue
-            if a in ("-f", "--filter") and i + 1 < len(args):
-                opts += ["--filter", args[i + 1]]; i += 2; continue
-            if a in ("-c", "--module") and i + 1 < len(args):
-                pos.append(args[i + 1]); i += 2; continue
-            if a in ("-p", "--pid") and i + 1 < len(args):
-                pos.insert(0, args[i + 1]); i += 2; continue
-            pos.append(a); i += 1
-        nums = [p for p in pos if _isdigit(p)]
-        names = [p for p in pos if not _isdigit(p)]
-        out: list[str] = []
-        if nums:
-            out += ["--pid", nums[0]]
-        if names:
-            out += ["--module", names[0]]
-        return out + opts, None
-
-    # ---- pescan: <file> [-i|-e] ------------------------------------------
-    if tool == "pescan":
-        out = []
-        for a in args:
-            if a in ("-i", "--imports"):
-                out.append("--imports")
-            elif a in ("-e", "--exports"):
-                out.append("--exports")
-            else:
-                out.append(a)
-        return out, None
-
-    # ---- hookscan / importscan: <pid> [-c module] ------------------------
-    if tool in ("hookscan", "importscan"):
-        out, i, pid = [], 0, None
-        while i < len(args):
-            a = args[i]
-            if a in ("-c", "-m", "--module") and i + 1 < len(args):
-                out += ["--module", args[i + 1]]; i += 2; continue
-            if a in ("-p", "--pid") and i + 1 < len(args):
-                out += ["--pid", args[i + 1]]; i += 2; continue
-            if _isdigit(a) and pid is None:
-                pid = a; out += ["--pid", a]; i += 1; continue
-            i += 1
-        return out, None
-
-    return args, None
+    fn = _BUILDERS.get(tool)
+    if fn is None:
+        return list(args), None
+    try:
+        return fn(args, prog or f"lpm {tool}")
+    except SystemExit as e:  # argparse error (already printed to stderr)
+        code = e.code if isinstance(e.code, int) and e.code else 2
+        return [], code
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -176,6 +259,7 @@ def main(argv: list[str] | None = None) -> int:
     fmt = None
     use_cpp = os.environ.get("LPM_IMPL", "").lower() in ("cpp", "c++", "native")
     rest: list[str] = []
+    want_help = False
     for a in argv:
         if a in ("-j", "--json"):
             fmt = "json"
@@ -183,9 +267,11 @@ def main(argv: list[str] | None = None) -> int:
             fmt = "csv"
         elif a in ("-C", "--cpp"):
             use_cpp = True
+        elif a in ("-h", "--help"):
+            want_help = True
         else:
             rest.append(a)
-    if not rest or rest[0] in ("-h", "--help"):
+    if want_help or not rest:
         sys.stdout.write(_usage())
         return 0
     cmd = rest[0]
@@ -194,9 +280,8 @@ def main(argv: list[str] | None = None) -> int:
         sys.stderr.write("commands: ps mod mem api imp hook pe\n")
         return 2
     tool = CMD_TOOL[cmd]
-    tool_args, early = build(tool, rest[1:])
+    tool_args, early = build(tool, rest[1:], prog=f"lpm {cmd}")
     if early is not None:
-        sys.stderr.write(f"lpm {cmd}: missing arguments\n")
         return early
     if fmt:
         tool_args = tool_args + ["--format", fmt]
