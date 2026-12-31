@@ -29,6 +29,7 @@ lpm api $$ libc.so.6 -l -f malloc # list exports (filter)
 lpm api $$ libc.so.6 -a 0x7f...   # reverse lookup
 lpm imp $$ -c sleep      # imports of one module
 lpm hook $$              # disk-vs-memory hook detection
+lpm hook $$ --ld-preload-file /tmp/ld.so.preload   # scan against a fixture
 lpm pe app.exe -i        # PE imports (IAT) / -e exports (EAT)
 ```
 

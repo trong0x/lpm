@@ -1376,6 +1376,127 @@ class TestHookscanPreload(unittest.TestCase):
                          [], rows)
 
 
+class TestLpmHookPreloadFile(unittest.TestCase):
+    """`lpm hook <pid> --ld-preload-file <path>` (and `lpm -C hook ...`).
+
+    The option used to be rejected by the lpm front-end with exit 2
+    ("unrecognized arguments"): the hook builder only knew -p/-c and the
+    original pid. It must be translated and passed through to the tool (both
+    the Python tool and the C++ port), documented in the usage text and the
+    README.
+    """
+
+    ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    LPM = os.path.join(ROOT, "lpm")
+    CPP = os.path.join(ROOT, "cpp", "lowlevel-cpp")
+    TARGETS = os.path.join(ROOT, "tests", "targets")
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmpdir = tempfile.mkdtemp(prefix="lpm_lpm_preload")
+        cls.lib = cls._cc(["-O2", "-fPIC", "-shared", "-o"], "preload_lib.c",
+                          "libpreload.so")
+        cls.target = cls._cc(["-O2", "-o"], "preload_target.cpp",
+                             "preload_target", extra=["-ldl"])
+        cls.fixture = os.path.join(cls.tmpdir, "ld.so.preload")
+        if cls.lib is not None:
+            with open(cls.fixture, "w") as f:
+                f.write(f"# fixture for the lpm hook test\n{cls.lib}\n")
+
+    @classmethod
+    def _cc(cls, flags, src, name, extra=None):
+        out = os.path.join(cls.tmpdir, name)
+        r = subprocess.run(["gcc" if src.endswith(".c") else "g++", *flags,
+                            out, *(extra or []),
+                            os.path.join(cls.TARGETS, src)],
+                           capture_output=True, text=True)
+        return out if r.returncode == 0 else None
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmpdir, ignore_errors=True)
+
+    def _lpm_mod(self):
+        import importlib.machinery, importlib.util
+        loader = importlib.machinery.SourceFileLoader("lpm_mod2", self.LPM)
+        spec = importlib.util.spec_from_loader("lpm_mod2", loader)
+        mod = importlib.util.module_from_spec(spec)
+        loader.exec_module(mod)
+        return mod
+
+    def _need_build(self):
+        if self.lib is None or self.target is None:
+            self.skipTest("cannot build the preload target (gcc/g++ missing)")
+
+    def _start(self):
+        """The target dlopen()s the library: it is mapped without LD_PRELOAD
+        in its environment, so a ld.so.preload fixture naming it is the only
+        source of the preload row."""
+        env = dict(os.environ)
+        env.pop("LD_PRELOAD", None)
+        proc_ = subprocess.Popen([self.target, self.lib],
+                                 stdout=subprocess.PIPE,
+                                 stderr=subprocess.DEVNULL, env=env)
+
+        def stop():
+            if proc_.poll() is None:
+                proc_.kill()
+            proc_.wait()
+            proc_.stdout.close()
+
+        self.addCleanup(stop)
+        self.assertIn(b"ready", proc_.stdout.readline())
+        return proc_
+
+    def test_lpm_translates_ld_preload_file(self):
+        """The lpm hook builder passes --ld-preload-file through."""
+        b = self._lpm_mod().build
+        self.assertEqual(
+            b("hookscan", ["1234", "--ld-preload-file", "/tmp/ld.so.preload"]),
+            (["--pid", "1234", "--ld-preload-file", "/tmp/ld.so.preload"], None))
+        self.assertEqual(
+            b("hookscan", ["--ld-preload-file", "/tmp/f", "-c", "libc.so.6",
+                           "1234"]),
+            (["--pid", "1234", "--module", "libc.so.6",
+              "--ld-preload-file", "/tmp/f"], None))
+
+    def test_lpm_help_mentions_ld_preload_file(self):
+        r = subprocess.run([sys.executable, self.LPM, "--help"],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("--ld-preload-file", r.stdout)
+
+    def test_lpm_and_lpm_cpp_hook_with_ld_preload_file(self):
+        """`lpm hook <pid> --ld-preload-file <fixture>` works through lpm and
+        `lpm -C`, and both agree byte for byte."""
+        self._need_build()
+        proc_ = self._start()
+        py = subprocess.run([sys.executable, self.LPM, "hook", str(proc_.pid),
+                             "--ld-preload-file", self.fixture, "--json"],
+                            capture_output=True, text=True)
+        self.assertEqual(py.returncode, 0, py.stderr)
+        self.assertNotIn("unrecognized", py.stderr)
+        rows = json.loads(py.stdout) if py.stdout.strip() else []
+        pre = [row for row in rows if row.get("kind") == "preload"]
+        self.assertEqual(len(pre), 1, rows)
+        self.assertEqual(pre[0]["module"], "libpreload.so")
+        self.assertIn("ld.so.preload", pre[0]["symbol"])
+        if not os.access(self.CPP, os.X_OK):
+            self.skipTest("cpp binary not built")
+        cc = subprocess.run([sys.executable, self.LPM, "-C", "hook",
+                             str(proc_.pid), "--ld-preload-file",
+                             self.fixture, "--json"],
+                            capture_output=True, text=True)
+        self.assertEqual(cc.returncode, 0, cc.stderr)
+        self.assertEqual(py.stdout, cc.stdout)
+
+    def test_readme_documents_lpm_hook_ld_preload_file(self):
+        with open(os.path.join(self.ROOT, "README.md")) as f:
+            readme = f.read()
+        self.assertIn("--ld-preload-file", readme)
+        self.assertIn("lpm hook", readme)
+
+
 class TestChunkedScan(unittest.TestCase):
     """Issue 7: --scan-hex reads 256 KB chunks with pattern overlap."""
 
