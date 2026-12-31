@@ -24,7 +24,8 @@ def main(argv=None) -> int:
     if tool not in TOOLS:
         print(f"unknown tool: {tool}", file=sys.stderr)
         print("available:", ", ".join(TOOLS), file=sys.stderr)
-        return 1
+        # Same exit code as `lpm` (unknown command) and the C++ port: 2.
+        return 2
     tools_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools")
     sys.path.insert(0, tools_dir)
     mod = importlib.import_module(tool)

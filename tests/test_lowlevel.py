@@ -6,6 +6,9 @@ Run: python3 -m unittest discover -s tests -v
 
 from __future__ import annotations
 
+import csv
+import importlib.util
+import io
 import json
 import os
 import resource
@@ -1150,10 +1153,18 @@ class TestMappingsJsonParity(unittest.TestCase):
         cc = subprocess.run(
             [cpp, "modscan", "--pid", str(pid), "--mappings", "--format", "json"],
             capture_output=True, text=True)
+        self.assertEqual(py.returncode, 0, py.stderr)
+        self.assertEqual(cc.returncode, 0, cc.stderr)
+        rows = json.loads(py.stdout)
+        self.assertIsInstance(rows, list)
+        self.assertTrue(rows, "mappings JSON has no rows")
+        for key in ("start", "end", "size", "perms", "pathname"):
+            self.assertIn(key, rows[0], f"mappings row lacks {key}: {rows[0]}")
+        # `anonymous` must be a JSON boolean (true/false), not 0/1.
+        self.assertTrue(any(isinstance(r.get("anonymous"), bool) for r in rows),
+                        "no row carries a boolean anonymous flag")
         self.assertEqual(py.stdout, cc.stdout)
         self.assertEqual(py.returncode, cc.returncode)
-        # `anonymous` must be a JSON boolean, not 0/1
-        self.assertRegex(py.stdout, r'"anonymous": (true|false)')
 
 
 class TestProcscanNonexistentPidParity(unittest.TestCase):
@@ -1259,6 +1270,55 @@ class TestLpmFrontEnd(unittest.TestCase):
         r2 = subprocess.run([sys.executable, lpm, "bogus"], capture_output=True, text=True)
         self.assertEqual(r2.returncode, 2)
         self.assertIn("unknown command", r2.stderr)
+
+    def test_unknown_command_exits_2_in_all_three_entry_points(self):
+        """Round 2/1: an unknown command must exit 2 in `lpm`,
+        `python -m lowlevel` and the C++ port alike (not 1)."""
+        lpm = os.path.join(self.ROOT, "lpm")
+        r = subprocess.run([sys.executable, lpm, "bogus"],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 2, f"lpm rc={r.returncode} {r.stderr}")
+        self.assertIn("unknown command", r.stderr)
+        r2 = subprocess.run([sys.executable, "-m", "lowlevel", "bogus"],
+                            capture_output=True, text=True, cwd=self.ROOT,
+                            env=dict(os.environ, PYTHONPATH=self.ROOT))
+        self.assertEqual(r2.returncode, 2,
+                         f"python -m lowlevel rc={r2.returncode} {r2.stderr}")
+        self.assertIn("unknown tool", r2.stderr)
+        cpp = os.path.join(self.ROOT, "cpp", "lowlevel-cpp")
+        if not os.access(cpp, os.X_OK):
+            self.skipTest("cpp binary not built")
+        r3 = subprocess.run([cpp, "bogus"], capture_output=True, text=True)
+        self.assertEqual(r3.returncode, 2,
+                         f"lowlevel-cpp rc={r3.returncode} {r3.stderr}")
+        self.assertIn("unknown tool", r3.stderr)
+
+    def test_json_and_csv_together_is_an_error(self):
+        """Round 2/4: giving both --json and --csv must print an error and
+        exit 2 instead of silently using the last flag."""
+        lpm = os.path.join(self.ROOT, "lpm")
+        pid = str(os.getpid())
+        for fmt_flags in (["-j", "--csv"], ["--csv", "-j"],
+                          ["--json", "--csv"], ["--csv", "--json"],
+                          ["-j", "--csv", "-j"]):
+            r = subprocess.run([sys.executable, lpm, "mod", pid, *fmt_flags],
+                               capture_output=True, text=True)
+            self.assertEqual(r.returncode, 2,
+                             f"lpm mod {fmt_flags} rc={r.returncode} {r.stderr}")
+            self.assertIn("error", r.stderr,
+                          f"lpm mod {fmt_flags}: no error message: {r.stderr!r}")
+            self.assertEqual(r.stdout, "",
+                             f"lpm mod {fmt_flags} printed output: {r.stdout[:80]!r}")
+        # One format flag at a time still works and produces the right format.
+        rj = subprocess.run([sys.executable, lpm, "mod", pid, "-j"],
+                            capture_output=True, text=True)
+        self.assertEqual(rj.returncode, 0, rj.stderr)
+        self.assertIsInstance(json.loads(rj.stdout), list)
+        rc = subprocess.run([sys.executable, lpm, "mod", pid, "--csv"],
+                            capture_output=True, text=True)
+        self.assertEqual(rc.returncode, 0, rc.stderr)
+        header = next(csv.reader(io.StringIO(rc.stdout)))
+        self.assertIn("base", header)
 
     def test_lpm_runs_and_matches_tool_output(self):
         lpm = os.path.join(self.ROOT, "lpm")
@@ -1473,13 +1533,34 @@ class TestCIConfig(unittest.TestCase):
 
 class TestPackaging(unittest.TestCase):
     """I: the built wheel ships tools/ and the lpm script, and the installed
-    package works (`python -m lowlevel ...` and the installed `lpm`)."""
+    package works (`python -m lowlevel ...` and the installed `lpm`).
+
+    Skips only when the build tooling (pip, or setuptools that pip cannot
+    fetch) is genuinely unavailable, and prints why; a failed wheel build or
+    a missing installed `lpm` script FAILS the test."""
 
     ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.mkdtemp(prefix="lpm_whl")
+        cls.whl = None
+        cls.pip_err = ""
+        cls.build_rc = None
+        cls.skip_reason = None
+        # Skip only when the build tooling (pip) is unavailable. Everything
+        # else -- a failed wheel build, a missing lpm script -- must FAIL.
+        if importlib.util.find_spec("pip") is None:
+            cls.skip_reason = "pip is not installed for " + sys.executable
+            print("SKIP TestPackaging: " + cls.skip_reason, file=sys.stderr)
+            return
+        r_pip = subprocess.run([sys.executable, "-m", "pip", "--version"],
+                               capture_output=True, text=True)
+        if r_pip.returncode != 0:
+            cls.skip_reason = ("`python -m pip` does not work: "
+                               + (r_pip.stderr or r_pip.stdout).strip())
+            print("SKIP TestPackaging: " + cls.skip_reason, file=sys.stderr)
+            return
         # Build the wheel from a copy of the sources only (pyproject.toml,
         # README.md, lpm, lowlevel/ and tools/), so a stale build/, egg-info
         # or untracked file in the checkout cannot make the test pass.
@@ -1496,32 +1577,56 @@ class TestPackaging(unittest.TestCase):
             [sys.executable, "-m", "pip", "wheel", "--no-deps", "-q",
              "-w", whl_dir, src],
             capture_output=True, text=True)
-        cls.whl = None
+        cls.build_rc = r.returncode
+        cls.pip_err = (r.stderr or r.stdout).strip()
         if r.returncode == 0 and os.path.isdir(whl_dir):
             whls = [f for f in os.listdir(whl_dir) if f.endswith(".whl")]
             if whls:
                 cls.whl = os.path.join(whl_dir, whls[0])
-        cls.pip_err = r.stderr
 
     @classmethod
     def tearDownClass(cls):
         shutil.rmtree(cls.tmp, ignore_errors=True)
 
+    def _require_tooling(self):
+        """Skip only when pip/setuptools is genuinely unavailable, printing
+        why; otherwise the wheel build must have succeeded."""
+        if self.skip_reason is not None:
+            self.skipTest(self.skip_reason)
+        if self.build_rc != 0:
+            err = self.pip_err
+            # setuptools missing and pip could not install it (e.g. no network
+            # for the isolated build env): the only build failure that skips.
+            if (importlib.util.find_spec("setuptools") is None
+                    and "setuptools" in err
+                    and ("No matching distribution" in err
+                         or "Could not find a version" in err)):
+                reason = ("setuptools is not installed and pip could not "
+                          "fetch it for the build: "
+                          + " ".join(err.split())[:200])
+                print("SKIP TestPackaging: " + reason, file=sys.stderr)
+                self.skipTest(reason)
+            self.fail(
+                f"`pip wheel` failed (rc={self.build_rc}): {err}")
+
     def _require_wheel(self):
-        if self.whl is None:
-            self.skipTest("could not build a wheel with pip: " + self.pip_err)
+        self._require_tooling()
+        self.assertIsNotNone(
+            self.whl, f"no wheel was produced by pip: {self.pip_err}")
         inst = os.path.join(self.tmp, "site")
         if not os.path.isdir(inst):
             r = subprocess.run(
                 [sys.executable, "-m", "pip", "install", "-q", "--no-deps",
                  "--target", inst, self.whl], capture_output=True, text=True)
-            self.assertEqual(r.returncode, 0, "pip install failed: " + r.stderr)
+            self.assertEqual(r.returncode, 0,
+                             "pip install failed: " + (r.stderr or r.stdout))
         return inst
 
     def test_wheel_contains_tools_and_lpm_script(self):
         import zipfile
-        if self.whl is None:
-            self.skipTest("could not build a wheel with pip: " + self.pip_err)
+        self._require_tooling()
+        self.assertIsNotNone(
+            self.whl, f"no wheel was produced by pip: {self.pip_err}")
         with zipfile.ZipFile(self.whl) as z:
             names = z.namelist()
         self.assertIn("tools/__init__.py", names)
@@ -1542,14 +1647,21 @@ class TestPackaging(unittest.TestCase):
             [sys.executable, "-m", "lowlevel", "pescan", exe, "--format", "json"],
             capture_output=True, text=True, env=env, cwd=cwd)
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn('"file":', r.stdout)
+        doc = json.loads(r.stdout)
+        self.assertEqual(doc.get("file"), os.path.abspath(exe))
+        # The wheel declares the `lpm` script (script-files = ["lpm"]): the
+        # installed `lpm` must exist -- a missing script fails the test.
         lpm = os.path.join(inst, "bin", "lpm")
-        if os.path.exists(lpm):
-            r2 = subprocess.run(
-                [sys.executable, lpm, "pe", exe, "-j"],
-                capture_output=True, text=True, env=env, cwd=cwd)
-            self.assertEqual(r2.returncode, 0, r2.stderr)
-            self.assertEqual(r2.stdout, r.stdout)
+        self.assertTrue(os.path.exists(lpm),
+                        f"installed lpm script missing: {lpm} "
+                        f"(contents: {sorted(os.listdir(os.path.join(inst, 'bin')))}"
+                        if os.path.isdir(os.path.join(inst, "bin")) else
+                        f"installed lpm script missing: {lpm} (no bin/ dir)")
+        r2 = subprocess.run(
+            [sys.executable, lpm, "pe", exe, "-j"],
+            capture_output=True, text=True, env=env, cwd=cwd)
+        self.assertEqual(r2.returncode, 0, r2.stderr)
+        self.assertEqual(r2.stdout, r.stdout)
 
 
 class TestPeExports(unittest.TestCase):
@@ -2003,51 +2115,115 @@ class TestFormatEveryCommand(unittest.TestCase):
                               capture_output=True, text=True)
 
     def _cases(self):
-        """(tool, args) that do not depend on the test process itself."""
+        """(tool, args, rc, (shape, keys), csv_header) independent of the PID.
+
+        `rc` is the exact exit code the command must return; `shape` is
+        "object" (a single JSON object), "rows" (a JSON list of dicts) or
+        "empty" (a JSON list with no rows and a header-only CSV); `keys` are
+        the object keys / row keys the JSON must carry; `csv_header` is the
+        exact CSV header row.
+        """
         return [
-            ("pescan", [self.EXE]),
-            ("pescan", [self.EXE, "--imports"]),
-            ("pescan", [self.EXE, "--exports"]),
+            ("pescan", [self.EXE], 0,
+             ("object", ["file", "arch", "machine", "image_base", "entry_point",
+                         "entry_point_va", "sections"]),
+             ["file", "arch", "machine", "image_base", "entry_point",
+              "entry_point_va", "name", "va", "vsz", "raw", "rsz", "perms"]),
+            ("pescan", [self.EXE, "--imports"], 0,
+             ("rows", ["dll", "name", "hint", "ordinal", "iat_rva"]),
+             ["dll", "name", "hint", "ordinal", "iat_rva"]),
+            # hello.exe has no exports: rc 0, empty JSON list, header-only CSV.
+            ("pescan", [self.EXE, "--exports"], 0,
+             ("empty", ["name", "rva", "ordinal"]),
+             ["name", "rva", "ordinal"]),
         ]
 
     def _pid_cases(self, pid):
+        """(tool, args, rc, (shape, keys), csv_header) for this process."""
+        p = str(pid)
+        maps = ["base", "end", "size", "perms", "pathname"]
         return [
-            ("procscan", ["--pid", str(pid)]),
-            ("procscan", ["--pid", str(pid), "--tree"]),
-            ("procscan", ["--pid", str(pid), "--threads"]),
-            ("modscan", ["--pid", str(pid)]),
-            ("modscan", ["--pid", str(pid), "--mappings"]),
-            ("memscan", ["--pid", str(pid)]),
-            ("memscan", ["--pid", str(pid), "--rwx"]),
-            ("memscan", ["--pid", str(pid), "--anon-exec"]),
-            ("importscan", ["--pid", str(pid)]),
-            ("apiresolve", ["--pid", str(pid), "--module", "libc.so.6", "--list"]),
-            ("hookscan", ["--pid", str(pid)]),
+            ("procscan", ["--pid", p], 0,
+             ("rows", ["pid", "ppid", "name", "user", "state", "threads",
+                       "exe", "cmdline"]),
+             ["pid", "ppid", "name", "user", "state", "threads", "exe", "cmdline"]),
+            ("procscan", ["--pid", p, "--tree"], 0,
+             ("object", ["pid", "chain", "children"]),
+             ["role", "pid", "name", "exe"]),
+            ("procscan", ["--pid", p, "--threads"], 0,
+             ("rows", ["tid", "name", "state", "start_addr"]),
+             ["tid", "name", "state", "start_addr"]),
+            ("modscan", ["--pid", p], 0,
+             ("rows", ["base", "end", "size", "pathname"]),
+             ["base", "end", "size", "pathname"]),
+            # JSON keeps `start`; CSV uses `base`.
+            ("modscan", ["--pid", p, "--mappings"], 0,
+             ("rows", ["start", "end", "size", "perms", "pathname"]), maps),
+            ("memscan", ["--pid", p], 0, ("rows", maps), maps),
+            # --rwx has no rows for a plain python process: rc 0, header only.
+            ("memscan", ["--pid", p, "--rwx"], 0, ("empty", maps), maps),
+            ("memscan", ["--pid", p, "--anon-exec"], 0, ("rows", maps), maps),
+            ("importscan", ["--pid", p], 0,
+             ("rows", ["module", "module_base", "import"]),
+             ["module", "module_base", "import"]),
+            ("apiresolve", ["--pid", p, "--module", "libc.so.6", "--list"], 0,
+             ("rows", ["name", "addr", "value", "size", "type"]),
+             ["name", "addr", "value", "size", "type"]),
+            # hookscan exits 2 here: the scan is incomplete (cannot open
+            # /proc/<pid>/mem for this process) and no hook was found.
+            ("hookscan", ["--pid", p], 2,
+             ("empty", ["module", "symbol", "va", "offset", "disk_bytes",
+                        "mem_bytes"]),
+             ["module", "symbol", "va", "offset", "disk_bytes", "mem_bytes"]),
         ]
 
+    def _all_cases(self):
+        return self._cases() + self._pid_cases(os.getpid())
+
     def test_json_is_honoured_by_every_command(self):
-        for tool, args in self._cases() + self._pid_cases(os.getpid()):
+        for tool, args, rc, (shape, keys), _ in self._all_cases():
             r = self._py(tool, args + ["--format", "json"])
-            self.assertIn(r.returncode, (0, 1, 2),
-                          f"{tool} {args} json rc={r.returncode} {r.stderr}")
-            self.assertTrue(r.stdout.strip().startswith(("[", "{")) or
-                            r.stdout.strip() == "",
-                            f"{tool} {args} json is not JSON: {r.stdout[:120]!r}")
+            self.assertEqual(r.returncode, rc,
+                             f"{tool} {args} json rc={r.returncode} {r.stderr}")
+            self.assertNotIn("Traceback", r.stderr, f"{tool} {args} json stderr")
+            doc = json.loads(r.stdout)
+            if shape == "empty":
+                self.assertEqual(doc, [],
+                                 f"{tool} {args} json expected an empty list")
+            elif shape == "object":
+                self.assertIsInstance(doc, dict,
+                                      f"{tool} {args} json is not an object")
+                for key in keys:
+                    self.assertIn(key, doc, f"{tool} {args} json missing {key}")
+            else:
+                self.assertIsInstance(doc, list,
+                                      f"{tool} {args} json is not a list")
+                self.assertTrue(doc, f"{tool} {args} json has no rows")
+                for key in keys:
+                    self.assertIn(key, doc[0],
+                                  f"{tool} {args} json row lacks {key}: {doc[0]}")
 
     def test_csv_is_honoured_by_every_command(self):
-        for tool, args in self._cases() + self._pid_cases(os.getpid()):
+        for tool, args, rc, (shape, _), header in self._all_cases():
             r = self._py(tool, args + ["--format", "csv"])
-            self.assertIn(r.returncode, (0, 1, 2),
-                          f"{tool} {args} csv rc={r.returncode} {r.stderr}")
-            if r.stdout.strip():
-                # csv.DictWriter always writes the header row first.
-                self.assertNotIn("Traceback", r.stderr)
-                header = r.stdout.splitlines()[0]
-                self.assertIn(",", header,
-                              f"{tool} {args} csv header: {header!r}")
+            self.assertEqual(r.returncode, rc,
+                             f"{tool} {args} csv rc={r.returncode} {r.stderr}")
+            self.assertNotIn("Traceback", r.stderr, f"{tool} {args} csv stderr")
+            rows = list(csv.reader(io.StringIO(r.stdout)))
+            self.assertTrue(rows, f"{tool} {args} csv is empty")
+            self.assertEqual(rows[0], header,
+                             f"{tool} {args} csv header: {rows[0]!r}")
+            data = rows[1:]
+            if shape == "empty":
+                self.assertEqual(data, [],
+                                 f"{tool} {args} csv expected only a header: {rows!r}")
+            else:
+                self.assertTrue(data, f"{tool} {args} csv has no data rows")
+                self.assertEqual(len(data[0]), len(header),
+                                 f"{tool} {args} csv row width: {data[0]!r}")
 
     def test_json_and_csv_match_cpp(self):
-        for tool, args in self._cases() + self._pid_cases(os.getpid()):
+        for tool, args, *_ in self._all_cases():
             for fmt in ("json", "csv"):
                 py = self._py(tool, args + ["--format", fmt])
                 cc = self._cpp(tool, args + ["--format", fmt])
@@ -2191,10 +2367,16 @@ class TestModMappingsBaseColumn(unittest.TestCase):
     def test_csv_base_column_is_not_empty(self):
         r = self._py("--format", "csv")
         self.assertEqual(r.returncode, 0, r.stderr)
-        lines = r.stdout.splitlines()
-        self.assertEqual(lines[0].split(",")[0], "base")
-        for line in lines[1:4]:
-            self.assertNotEqual(line.split(",")[0], "", f"empty base: {line!r}")
+        rows = list(csv.reader(io.StringIO(r.stdout)))
+        self.assertEqual(rows[0], ["base", "end", "size", "perms", "pathname"],
+                         f"unexpected csv header: {rows[0]!r}")
+        data = rows[1:]
+        self.assertTrue(data, "csv has no data rows")
+        for row in data[:4]:
+            self.assertEqual(len(row), len(rows[0]), f"short csv row: {row!r}")
+            self.assertTrue(row[0].isdigit(),
+                            f"base is not a numeric address: {row[0]!r}")
+            self.assertNotEqual(row[1], "", f"empty end: {row!r}")
 
     def test_cpp_table_base_column_is_not_empty(self):
         r = self._cpp()
