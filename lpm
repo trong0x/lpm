@@ -12,6 +12,7 @@ One short command instead of the long per-tool paths:
   lpm api  <pid> <module> -l -f sub     filter the export list
   lpm imp  <pid> [-c module]            imports (GOT/PLT) per module
   lpm hook <pid> [-c module]            disk-vs-memory hook detection
+  lpm hook <pid> --ld-preload-file <p>  use <p> instead of /etc/ld.so.preload
   lpm pe   <file> [-i|-e]               static PE analysis (imports/exports)
 
 Global flags (any position):
@@ -211,9 +212,27 @@ def _build_pescan(args: list[str], prog: str) -> tuple[list[str], int | None]:
 
 def _build_module_scan(args: list[str], prog: str) -> tuple[list[str], int | None]:
     """hookscan / importscan: <pid> [-c module] (or explicit -p/--pid)."""
+    return _module_scan(args, prog, preload=False)
+
+
+def _build_hookscan(args: list[str], prog: str) -> tuple[list[str], int | None]:
+    """hookscan: like _build_module_scan, plus --ld-preload-file <path>."""
+    return _module_scan(args, prog, preload=True)
+
+
+def _module_scan(args: list[str], prog: str,
+                 preload: bool) -> tuple[list[str], int | None]:
+    """Shared hookscan / importscan builder: <pid> [-c module] [-p pid].
+
+    With preload=True (hookscan only) also accepts `--ld-preload-file <path>`
+    and passes it through to the tool (a fixture for /etc/ld.so.preload).
+    """
     ap = _parser(prog)
     ap.add_argument("-p", "--pid", dest="pid_opt")
     ap.add_argument("-c", "-m", "--module")
+    if preload:
+        ap.add_argument("--ld-preload-file", dest="ld_preload_file",
+                        metavar="PATH")
     ap.add_argument("pid", nargs="?")
     ns = ap.parse_args(args)
     pid = ns.pid if ns.pid is not None else ns.pid_opt
@@ -222,6 +241,8 @@ def _build_module_scan(args: list[str], prog: str) -> tuple[list[str], int | Non
     out = ["--pid", pid]
     if ns.module is not None:
         out += ["--module", ns.module]
+    if preload and ns.ld_preload_file is not None:
+        out += ["--ld-preload-file", ns.ld_preload_file]
     return out, None
 
 
@@ -231,7 +252,7 @@ _BUILDERS = {
     "memscan": _build_memscan,
     "apiresolve": _build_apiresolve,
     "pescan": _build_pescan,
-    "hookscan": _build_module_scan,
+    "hookscan": _build_hookscan,
     "importscan": _build_module_scan,
 }
 
