@@ -23,11 +23,18 @@ PID=$!
 sleep 0.3
 echo "target PID=$PID" >> "$OUT"
 
+TMPDIR_DT=$(mktemp -d "${TMPDIR:-/tmp}/difftest.XXXXXX")
+trap 'rm -rf "$TMPDIR_DT"' EXIT
+
 # A second target that allows any process to read its /proc/<pid>/mem
 # (PR_SET_PTRACER_ANY) so --scan-hex works under yama ptrace_scope=1.
+# It also maps a non-ELF data file read-only (not executable): hookscan must
+# ignore such files (a clean scan stays exit 0 with no rows).
+NOTELF="$TMPDIR_DT/not_an_elf.dat"
+printf 'plain text, not an ELF file\n' > "$NOTELF"
 ALLOW="$ROOT/scripts/allow"
 [ -x "$ALLOW" ] || g++ -O2 -o "$ALLOW" "$ROOT/scripts/allow.cpp"
-"$ALLOW" &
+"$ALLOW" "$NOTELF" &
 SPID=$!
 sleep 0.3
 echo "scan target PID=$SPID" >> "$OUT"
@@ -41,16 +48,24 @@ HPID=$!
 sleep 0.3
 echo "hook target PID=$HPID" >> "$OUT"
 
+# pair <label> <expected-rc> <tool> [args...]
+# Runs the Python reference and the C++ port, compares raw stdout bytes
+# (cmp) and exit codes, and requires both to equal the expected exit code
+# (so an identical failure in both does not count as a pass).
 pair() {
-  local label="$1"; local tool="$2"; shift 2
-  local pyout cppout pyrc cpprc
-  pyout=$("$PY" "$ROOT/tools/$tool.py" "$@" 2>/dev/null); pyrc=$?
-  cppout=$("$B" "$tool" "$@" 2>/dev/null); cpprc=$?
-  if [ "$pyout" = "$cppout" ] && [ "$pyrc" = "$cpprc" ]; then
-    echo "MATCH  $label" >> "$OUT"
-  else
+  local label="$1"; local expect="$2"; local tool="$3"; shift 3
+  local pyout="$TMPDIR_DT/py.out" cppout="$TMPDIR_DT/cpp.out"
+  local pyrc cpprc
+  "$PY" "$ROOT/tools/$tool.py" "$@" >"$pyout" 2>/dev/null; pyrc=$?
+  "$B" "$tool" "$@" >"$cppout" 2>/dev/null; cpprc=$?
+  if [ "$pyrc" != "$expect" ] || [ "$cpprc" != "$expect" ]; then
     FAIL=$((FAIL+1))
-    echo "DIFF   $label  (rc py=$pyrc cpp=$cpprc; py=$(printf %s "$pyout" | wc -c)B cpp=$(printf %s "$cppout" | wc -c)B)" >> "$OUT"
+    echo "FAIL   $label  (expected rc=$expect, py rc=$pyrc cpp rc=$cpprc)" >> "$OUT"
+  elif ! cmp -s "$pyout" "$cppout"; then
+    FAIL=$((FAIL+1))
+    echo "DIFF   $label  (stdout differs; py=$(wc -c < "$pyout")B cpp=$(wc -c < "$cppout")B, rc=$expect)" >> "$OUT"
+  else
+    echo "MATCH  $label  (rc=$expect)" >> "$OUT"
   fi
 }
 
@@ -59,42 +74,49 @@ skip() {
   echo "SKIP   $1: $2" >> "$OUT"
 }
 
-pair "procscan-json"    procscan    --pid "$PID" --format json
-pair "modscan-json"     modscan     --pid "$PID" --format json
-pair "modscan-mappings" modscan     --pid "$PID" --mappings --format json
-pair "memscan-json"     memscan     --pid "$PID" --format json
-pair "importscan-json"  importscan  --pid "$PID" --module sleep --format json
-pair "apiresolve-malloc" apiresolve --pid "$PID" --module libc.so.6 --symbol malloc
-pair "apiresolve-list"  apiresolve  --pid "$PID" --module libc.so.6 --list --format json
-pair "pescan-imports-json" pescan "$ROOT/ref/hello.exe" --imports --format json
-pair "pescan-exports-json" pescan "$ROOT/ref/hello.exe" --exports --format json
+pair "procscan-json"    0 procscan    --pid "$PID" --format json
+pair "modscan-json"     0 modscan     --pid "$PID" --format json
+pair "modscan-mappings" 0 modscan     --pid "$PID" --mappings --format json
+pair "memscan-json"     0 memscan     --pid "$PID" --format json
+pair "importscan-json"  0 importscan  --pid "$PID" --module sleep --format json
+pair "apiresolve-malloc" 0 apiresolve --pid "$PID" --module libc.so.6 --symbol malloc
+pair "apiresolve-list"  0 apiresolve  --pid "$PID" --module libc.so.6 --list --format json
+pair "pescan-imports-json" 0 pescan "$ROOT/ref/hello.exe" --imports --format json
+pair "pescan-exports-json" 0 pescan "$ROOT/ref/hello.exe" --exports --format json
+pair "pescan-overview-json" 0 pescan "$ROOT/ref/hello.exe" --format json
+pair "pescan-overview-csv"  0 pescan "$ROOT/ref/hello.exe" --format csv
 
 # Error paths: nonexistent pid and bad hex must agree on exit code (2).
-pair "hookscan-nopid"   hookscan --pid 2147000000 --format json
-pair "memscan-nopid"    memscan  --pid 2147000000 --format json
-pair "memscan-badhex"   memscan  --pid "$SPID" --scan-hex zz --format json
+pair "hookscan-nopid"   2 hookscan --pid 2147000000 --format json
+pair "memscan-nopid"    2 memscan  --pid 2147000000 --format json
+pair "memscan-badhex"   2 memscan  --pid "$SPID" --scan-hex zz --format json
+pair "procscan-nopid-threads" 2 procscan --pid 2147000000 --threads
+pair "procscan-nopid-tree"    2 procscan --pid 2147000000 --tree
+pair "procscan-nopid-tree-json" 2 procscan --pid 2147000000 --tree --format json
 
 # --scan-hex parity against the ptracer-accessible target.
 # 7f454c46 = ELF magic (hits in mapped libs); 554889e5 = common prologue
 # (exercises the multi-chunk libc mapping, ~1500 hits with --limit 0).
-pair "memscan-scanhex-json"     memscan --pid "$SPID" --scan-hex 7f454c46 --limit 30 --format json
-pair "memscan-scanhex-limit0"   memscan --pid "$SPID" --scan-hex 7f454c46 --limit 0  --format json
-pair "memscan-scanhex-maxsize"  memscan --pid "$SPID" --scan-hex 7f454c46 --limit 0  --max-size 65536 --format json
-pair "memscan-scanhex-multichunk" memscan --pid "$SPID" --scan-hex 554889e5 --limit 0 --format json
+# Expected rc 2: a readable-but-unreadable-backing region ([vvar] on x86-64)
+# makes the scan incomplete, and both implementations must agree on that.
+pair "memscan-scanhex-json"     2 memscan --pid "$SPID" --scan-hex 7f454c46 --limit 30 --format json
+pair "memscan-scanhex-limit0"   2 memscan --pid "$SPID" --scan-hex 7f454c46 --limit 0  --format json
+pair "memscan-scanhex-maxsize"  2 memscan --pid "$SPID" --scan-hex 7f454c46 --limit 0  --max-size 65536 --format json
+pair "memscan-scanhex-multichunk" 2 memscan --pid "$SPID" --scan-hex 554889e5 --limit 0 --format json
 
 # Deterministic chunk-boundary test: a 4-byte pattern taken 2 bytes before the
 # first 256 KB boundary inside the libc r-x mapping (must be found via overlap).
 PAT=$("$PY" "$ROOT/scripts/boundary_pattern.py" "$SPID" 2>/dev/null | sed -n 's/.*pattern=//p')
 if [ -n "$PAT" ]; then
-  pair "memscan-scanhex-boundary" memscan --pid "$SPID" --scan-hex "$PAT" --limit 0 --format json
+  pair "memscan-scanhex-boundary" 2 memscan --pid "$SPID" --scan-hex "$PAT" --limit 0 --format json
 else
   skip "memscan-scanhex-boundary" "no suitable large mapping / pattern (boundary_pattern.py failed)"
 fi
 
 # hookscan parity: clean target (no mismatches) + patched target (detects the
 # inline hook on the patched function's prologue), one-module and all-modules.
-pair "hookscan-clean-json"     hookscan --pid "$SPID"  --format json
-pair "hookscan-patched-all"    hookscan --pid "$HPID"  --format json
+pair "hookscan-clean-json"    0 hookscan --pid "$SPID"  --format json
+pair "hookscan-patched-all"   1 hookscan --pid "$HPID"  --format json
 
 # Do not assume malloc lives in libc: /etc/ld.so.preload may replace it.
 # Find the module that actually carries the patched prologue (mem_bytes
@@ -113,7 +135,7 @@ for r in rows:
 }
 PATCH_MOD="$(patch_mod_of "$B")"
 if [ -n "$PATCH_MOD" ]; then
-  pair "hookscan-patched-one" hookscan --pid "$HPID" --module "$PATCH_MOD" --format json
+  pair "hookscan-patched-one" 1 hookscan --pid "$HPID" --module "$PATCH_MOD" --format json
 else
   echo "FAIL   hookscan-patched-detection: patched target not detected (mem_bytes e911223344 missing)" >> "$OUT"
   FAIL=$((FAIL+1))
