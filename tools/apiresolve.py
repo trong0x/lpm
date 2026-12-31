@@ -20,7 +20,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from lowlevel import maps, elfsym
-from lowlevel.output import emit
+from lowlevel.output import emit, emit_csv
 
 
 def cmd_resolve(args) -> int:
@@ -71,10 +71,15 @@ def cmd_resolve(args) -> int:
             print(f"symbol not found: {args.symbol}", file=sys.stderr)
             return 2
         addr = elf.load_bias(start) + sym.value
-        print(json_out({
+        row = {
             "pid": args.pid, "module": path, "symbol": args.symbol,
             "address": hex(addr), "module_base": hex(start),
-        }))
+        }
+        if args.format == "csv":
+            emit_csv([row], ["pid", "module", "symbol", "address",
+                             "module_base"])
+        else:
+            print(json_out(row))
         if sym.stype == elfsym.STT_GNU_IFUNC:
             print(f"note: {args.symbol} is an IFUNC; {hex(addr)} is the "
                   f"resolver, not the final implementation", file=sys.stderr)
@@ -95,11 +100,16 @@ def cmd_resolve(args) -> int:
             print("no symbol at or before address", file=sys.stderr)
             return 2
         va, s = best
-        print(json_out({
+        row = {
             "address": hex(target), "symbol": s.name,
             "symbol_addr": hex(va), "offset": hex(target - va),
             "module": path,
-        }))
+        }
+        if args.format == "csv":
+            emit_csv([row], ["address", "symbol", "symbol_addr", "offset",
+                             "module"])
+        else:
+            print(json_out(row))
         return 0
     return 2
 
