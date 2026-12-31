@@ -172,7 +172,10 @@ readable-region filtering, JSON schema/key order, and error exit codes.
 (`PT_LOAD`), the `.text` section (via `ElfFile::text_section`) and `.dynsym`
 `STT_FUNC` export prologues, comparing against live memory read with the
 `pread64` wrapper in 256 KB chunks. Emits the same `module, symbol, va, offset,
-disk_bytes, mem_bytes` JSON rows byte-for-byte.
+disk_bytes, mem_bytes, kind` JSON rows byte-for-byte, and the same `anon-exec`
+(maps-entry based: empty pathname, `/memfd:`, `/dev/zero`) and `preload`
+(`LD_PRELOAD` from `/proc/<pid>/environ` + the `--ld-preload-file` list)
+rows, warnings and exit codes.
 
 ### Modules (mirror of the Python layout)
 

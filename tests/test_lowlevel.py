@@ -1219,6 +1219,163 @@ class TestHookscanMemfdAndSharedAnon(unittest.TestCase):
         self._check("mmap_anon_shared")
 
 
+class TestHookscanPreload(unittest.TestCase):
+    """kind=preload: a library the process was told to preload.
+
+    Two sources, both reported with kind "preload":
+
+      LD_PRELOAD in /proc/<pid>/environ        (initial environment only)
+      entries in the ld.so.preload file        (default /etc/ld.so.preload,
+                                                a fixture path in tests)
+
+    A row is only produced when the named library is actually mapped in the
+    process. The real /etc/ld.so.preload is never edited: the ld.so.preload
+    parsing is tested through `--ld-preload-file <fixture>`.
+    """
+
+    ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    CPP = os.path.join(ROOT, "cpp", "lowlevel-cpp")
+    TARGETS = os.path.join(ROOT, "tests", "targets")
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmpdir = tempfile.mkdtemp(prefix="lpm_preload")
+        cls.lib = cls._cc(["-O2", "-fPIC", "-shared", "-o", None],
+                          "preload_lib.c", "libpreload.so")
+        cls.target = cls._cc(["-O2", "-o", None, "-ldl"], "preload_target.cpp",
+                             "preload_target")
+
+    @classmethod
+    def _cc(cls, flags, src, name):
+        out = os.path.join(cls.tmpdir, name)
+        flags = [out if f is None else f for f in flags]
+        r = subprocess.run(["gcc" if src.endswith((".c",)) else "g++", *flags,
+                            os.path.join(cls.TARGETS, src)],
+                           capture_output=True, text=True)
+        return out if r.returncode == 0 else None
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmpdir, ignore_errors=True)
+
+    def _start(self, env_extra=None, argv=None):
+        env = dict(os.environ)
+        env.pop("LD_PRELOAD", None)          # the test controls LD_PRELOAD
+        if env_extra:
+            env.update(env_extra)
+        proc_ = subprocess.Popen(argv or [self.target], stdout=subprocess.PIPE,
+                                 stderr=subprocess.DEVNULL, env=env)
+
+        def stop():
+            if proc_.poll() is None:
+                proc_.kill()
+            proc_.wait()
+            proc_.stdout.close()
+
+        self.addCleanup(stop)
+        line = proc_.stdout.readline()
+        self.assertIn(b"ready", line)
+        return proc_
+
+    def _py(self, *args):
+        return subprocess.run(
+            [sys.executable, os.path.join(self.ROOT, "tools", "hookscan.py"),
+             *args], capture_output=True, text=True)
+
+    def _cpp(self, *args):
+        if not os.access(self.CPP, os.X_OK):
+            self.skipTest("cpp binary not built")
+        return subprocess.run([self.CPP, "hookscan", *args],
+                              capture_output=True, text=True)
+
+    def _need_build(self):
+        if self.lib is None or self.target is None:
+            self.skipTest("cannot build the preload target (gcc/g++ missing)")
+
+    def test_ld_preload_reported_as_preload(self):
+        self._need_build()
+        proc_ = self._start(env_extra={"LD_PRELOAD": self.lib})
+        r = self._py("--pid", str(proc_.pid), "--format", "json",
+                     "--ld-preload-file", os.devnull)
+        rows = json.loads(r.stdout) if r.stdout.strip() else []
+        pre = [row for row in rows if row.get("kind") == "preload"]
+        self.assertEqual(len(pre), 1, rows)
+        row = pre[0]
+        self.assertEqual(row["module"], "libpreload.so")
+        self.assertEqual(row["offset"], "0x0")
+        self.assertEqual(row["disk_bytes"], "")
+        self.assertEqual(row["mem_bytes"], "")
+        # The row carries the source so the report says why it is preload.
+        self.assertIn("LD_PRELOAD", row["symbol"])
+        # Measured: a clean process has no preload row, so a preload row is
+        # reported (exit 0) with a warning on stderr and no exit code change.
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("warning: preload", r.stderr)
+        # The C++ port reports the same rows byte for byte.
+        cc = self._cpp("--pid", str(proc_.pid), "--format", "json",
+                       "--ld-preload-file", os.devnull)
+        self.assertEqual(r.stdout, cc.stdout)
+        self.assertEqual(cc.returncode, r.returncode, cc.stderr)
+
+    def test_ld_so_preload_fixture_is_parsed_and_reported(self):
+        """ld.so.preload parsing via a fixture path (real file untouched).
+
+        The fixture is parsed exactly like /etc/ld.so.preload: one or more
+        whitespace-separated paths per line, `#` comments, blank lines. The
+        process maps the library (dlopen, no LD_PRELOAD in its environment),
+        so the row's source is the fixture file's basename (ld.so.preload).
+        """
+        self._need_build()
+        fixture = os.path.join(self.tmpdir, "ld.so.preload")
+        with open(fixture, "w") as f:
+            # blank lines, comments and the named library.
+            f.write("# preload fixture for the tests\n"
+                    "\n"
+                    f"{self.lib}\n"
+                    "\t\n"
+                    "# another comment\n")
+        proc_ = self._start(argv=[self.target, self.lib])
+        r = self._py("--pid", str(proc_.pid), "--format", "json",
+                     "--ld-preload-file", fixture)
+        rows = json.loads(r.stdout) if r.stdout.strip() else []
+        pre = [row for row in rows if row.get("kind") == "preload"]
+        self.assertEqual(len(pre), 1, rows)
+        self.assertEqual(pre[0]["module"], "libpreload.so")
+        self.assertIn("ld.so.preload", pre[0]["symbol"])
+        self.assertEqual(r.returncode, 0, r.stderr)
+        # Same fixture, C++ port: byte-identical.
+        cc = self._cpp("--pid", str(proc_.pid), "--format", "json",
+                       "--ld-preload-file", fixture)
+        self.assertEqual(r.stdout, cc.stdout)
+        self.assertEqual(cc.returncode, r.returncode, cc.stderr)
+
+    def test_preload_entry_for_absent_library_is_not_a_row(self):
+        """A preload entry that names a library the process did not map is
+        not a row (the row means: named and loaded)."""
+        self._need_build()
+        fixture = os.path.join(self.tmpdir, "ld.so.preload.absent")
+        with open(fixture, "w") as f:
+            f.write(f"{os.path.join(self.tmpdir, 'libabsent.so')}\n")
+        proc_ = self._start()
+        r = self._py("--pid", str(proc_.pid), "--format", "json",
+                     "--ld-preload-file", fixture)
+        rows = json.loads(r.stdout) if r.stdout.strip() else []
+        self.assertEqual([row for row in rows if row.get("kind") == "preload"],
+                         [], rows)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_clean_process_has_no_preload_row(self):
+        """Measured false positives: a clean target (no LD_PRELOAD, empty
+        ld.so.preload fixture) shows no preload row."""
+        self._need_build()
+        proc_ = self._start()
+        r = self._py("--pid", str(proc_.pid), "--format", "json",
+                     "--ld-preload-file", os.devnull)
+        rows = json.loads(r.stdout) if r.stdout.strip() else []
+        self.assertEqual([row for row in rows if row.get("kind") == "preload"],
+                         [], rows)
+
+
 class TestChunkedScan(unittest.TestCase):
     """Issue 7: --scan-hex reads 256 KB chunks with pattern overlap."""
 

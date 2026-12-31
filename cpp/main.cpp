@@ -792,6 +792,158 @@ static bool find_module_in(
     const std::string& module, std::string& out_path,
     std::vector<std::string>& candidates);
 
+// ---- preload: LD_PRELOAD from /proc/<pid>/environ + the ld.so.preload file
+// Mirrors Python hookscan._read_environ etc. /proc/<pid>/environ shows only
+// the *initial* environment the process was started with.
+static const char* KIND_PRELOAD = "preload";
+static const char* LD_PRELOAD_FILE = "/etc/ld.so.preload";
+
+// Read a whole file into `out`; returns false when it cannot be opened.
+static bool read_whole_file(const std::string& path, std::string& out) {
+    int fd = sys_open_readonly(path);
+    if (fd < 0) return false;
+    out.clear();
+    char buf[4096];
+    for (;;) {
+        ssize_t n = sys_pread(fd, buf, sizeof buf, out.size());
+        if (n <= 0) break;
+        out.append(buf, (size_t)n);
+    }
+    sys_close(fd);
+    return true;
+}
+
+// Environment of `pid` from /proc/<pid>/environ: false when unreadable.
+static bool read_environ(int pid, std::vector<std::pair<std::string, std::string>>& env) {
+    std::string raw;
+    if (!read_whole_file("/proc/" + std::to_string(pid) + "/environ", raw)) return false;
+    size_t i = 0;
+    while (i < raw.size()) {
+        size_t j = raw.find('\0', i);
+        if (j == std::string::npos) j = raw.size();
+        std::string entry = raw.substr(i, j - i);
+        size_t eq = entry.find('=');
+        if (!entry.empty() && eq != std::string::npos)
+            env.emplace_back(entry.substr(0, eq), entry.substr(eq + 1));
+        i = j + 1;
+    }
+    return true;
+}
+
+// Split an LD_PRELOAD / ld.so.preload line into library entries: whitespace
+// separated; `#` starts a comment; blank lines ignored.
+static void split_preload(const std::string& s, std::vector<std::string>& out) {
+    size_t i = 0;
+    while (i < s.size()) {
+        while (i < s.size() && (s[i] == ' ' || s[i] == '\t' || s[i] == '\n' ||
+                                s[i] == '\r' || s[i] == '\v' || s[i] == '\f'))
+            ++i;
+        if (i >= s.size()) break;
+        size_t j = i;
+        while (j < s.size() && !(s[j] == ' ' || s[j] == '\t' || s[j] == '\n' ||
+                                 s[j] == '\r' || s[j] == '\v' || s[j] == '\f'))
+            ++j;
+        std::string tok = s.substr(i, j - i);
+        if (!tok.empty() && tok[0] == '#') break;
+        out.push_back(tok);
+        i = j;
+    }
+}
+
+// Libraries named in the ld.so.preload file at `path` (missing file -> []).
+static std::vector<std::string> read_ld_so_preload(const std::string& path) {
+    std::vector<std::string> out;
+    std::string text;
+    if (!read_whole_file(path, text)) return out;
+    size_t i = 0;
+    while (i <= text.size()) {
+        size_t j = text.find('\n', i);
+        if (j == std::string::npos) j = text.size();
+        split_preload(text.substr(i, j - i), out);
+        i = j + 1;
+    }
+    return out;
+}
+
+// (name, source) for every library the process was told to preload.
+static std::vector<std::pair<std::string, std::string>> preload_names(
+    int pid, const std::string& preload_file) {
+    std::vector<std::pair<std::string, std::string>> out;
+    std::vector<std::string> seen;
+    std::vector<std::pair<std::string, std::string>> env;
+    if (read_environ(pid, env)) {
+        for (const auto& kv : env) {
+            if (kv.first != "LD_PRELOAD" || kv.second.empty()) continue;
+            std::vector<std::string> names;
+            split_preload(kv.second, names);
+            for (const auto& n : names) {
+                if (std::find(seen.begin(), seen.end(), n) == seen.end()) {
+                    seen.push_back(n);
+                    out.emplace_back(n, "LD_PRELOAD");
+                }
+            }
+        }
+    }
+    for (const auto& n : read_ld_so_preload(preload_file)) {
+        if (std::find(seen.begin(), seen.end(), n) == seen.end()) {
+            seen.push_back(n);
+            out.emplace_back(n, basename_of(preload_file));
+        }
+    }
+    return out;
+}
+
+// Python os.path.realpath-lite: resolve symlinks when the path exists.
+static std::string real_path(const std::string& p) {
+    char buf[4096];
+    const char* r = realpath(p.c_str(), buf);
+    return r ? std::string(r) : std::string();
+}
+
+// True when a preload entry `name` refers to the mapped path `mapped`.
+static bool same_library(const std::string& name, const std::string& mapped) {
+    if (name.find('/') != std::string::npos) {
+        if (name == mapped) return true;
+        std::string a = real_path(name), b = real_path(mapped);
+        return !a.empty() && a == b;
+    }
+    return basename_of(mapped) == name;
+}
+
+static Row preload_row(const Mapping& m, const std::string& name,
+                       const std::string& source) {
+    Row r;
+    r.push_back({"module", JVal::str(basename_of(m.pathname))});
+    r.push_back({"symbol", JVal::str(source + ":" + name)});
+    r.push_back({"va", JVal::str(hex_lower(m.start))});
+    r.push_back({"offset", JVal::str("0x0")});
+    r.push_back({"disk_bytes", JVal::str("")});
+    r.push_back({"mem_bytes", JVal::str("")});
+    r.push_back({"kind", JVal::str(KIND_PRELOAD)});
+    return r;
+}
+
+// (start, rows) for every named preload library that is mapped in `pid`.
+static std::vector<std::pair<uint64_t, std::vector<Row>>> preload_entries(
+    int pid, const std::string& preload_file) {
+    std::vector<std::pair<uint64_t, std::vector<Row>>> out;
+    auto names = preload_names(pid, preload_file);
+    if (names.empty()) return out;
+    auto ms = read_maps(pid);
+    for (const auto& ns : names) {
+        const Mapping* lowest = nullptr;
+        for (const auto& m : ms) {
+            if (m.pathname.empty() || m.pathname[0] != '/') continue;
+            if (!same_library(ns.first, m.pathname)) continue;
+            if (!lowest || m.start < lowest->start) lowest = &m;
+        }
+        if (!lowest) continue;
+        out.emplace_back(lowest->start,
+                         std::vector<Row>{preload_row(*lowest, ns.first, ns.second)});
+    }
+    return out;
+}
+
 // Python hookscan._no_backing_file: a maps pathname that is not a file on
 // disk (empty, memfd, shared anonymous /dev/zero) -- decided from the maps
 // entry only, never from the process name. "[...]" pseudo-mappings excluded.
@@ -832,12 +984,19 @@ static void warn_row(const Row& r) {
                 kind.c_str(), get("module").c_str(), get("va").c_str());
         return;
     }
+    if (kind == KIND_PRELOAD) {
+        fprintf(stderr, "warning: %s: %s %s (%s) (not counted)\n",
+                kind.c_str(), get("module").c_str(), get("va").c_str(),
+                get("symbol").c_str());
+        return;
+    }
     fprintf(stderr, "warning: %s: %s %s (not counted)\n", kind.c_str(),
             get("module").c_str(), get("va").c_str());
 }
 
 static int cmd_hookscan(const std::string& fmt, int pid,
-                        const std::string& module) {
+                        const std::string& module,
+                        const std::string& ld_preload_file) {
     bool ok = false;
     // Only files with at least one executable mapping are code modules;
     // mapped data files (locale archives, caches) are ignored up front.
@@ -908,6 +1067,10 @@ static int cmd_hookscan(const std::string& fmt, int pid,
                                      std::vector<Row>{anon_exec_row(m)});
             }
         }
+        // Preload: a library named by LD_PRELOAD (from /proc/<pid>/environ)
+        // or by the ld.so.preload file and mapped in the process.
+        for (auto& e : preload_entries(pid, ld_preload_file))
+            entries.push_back(std::move(e));
     }
     std::stable_sort(entries.begin(), entries.end(),
                      [](const std::pair<uint64_t, std::vector<Row>>& a,
@@ -1242,6 +1405,7 @@ int main(int argc, char** argv) {
     std::string fmt = "table";
     int pid = 0;
     std::string name, module, symbol, filter, path, scan_hex;
+    std::string ld_preload_file = LD_PRELOAD_FILE;
     long long limit = 1000;      // Python default --limit 1000
     long long max_size = 0;      // Python default --max-size 0 (0 = unlimited)
     bool tree = false, threads = false, mappings = false, rwx = false,
@@ -1258,6 +1422,7 @@ int main(int argc, char** argv) {
         else if (s == "--pid") pid = atoi(next().c_str());
         else if (s == "--name") name = next();
         else if (s == "--module") module = next();
+        else if (s == "--ld-preload-file") ld_preload_file = next();
         else if (s == "--symbol") symbol = next();
         else if (s == "--filter") filter = next();
         else if (s == "--address") { addr = strtoull(next().c_str(), nullptr, 0); has_addr = true; }
@@ -1376,7 +1541,7 @@ int main(int argc, char** argv) {
     if (tool == "apiresolve")
         return cmd_apiresolve(fmt, pid, module, symbol, has_addr, addr, list, filter);
     if (tool == "importscan") return cmd_importscan(fmt, pid, module);
-    if (tool == "hookscan") return cmd_hookscan(fmt, pid, module);
+    if (tool == "hookscan") return cmd_hookscan(fmt, pid, module, ld_preload_file);
     if (tool == "pescan") return cmd_pescan(fmt, path, imports, exports);
 
     fprintf(stderr, "unknown tool: %s\n", tool.c_str());
