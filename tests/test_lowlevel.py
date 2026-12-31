@@ -3176,5 +3176,81 @@ class TestInstallDoesNotClobberForeignLpm(unittest.TestCase):
         self.assertIn("removed", r2.stdout)
 
 
+class TestDetectionScopeTargets(unittest.TestCase):
+    """tests/targets/: the self-modifying targets and run_scope.py.
+
+    The script builds the targets, runs `lpm hook` on each and on clean
+    processes, and prints a case/expected/actual/detected table. The exit
+    code of `lpm hook` for (e) and for processes that did not opt into ptrace
+    depends on the environment, so only the cases a `.text` disk-vs-memory
+    comparison decides are asserted here.
+    """
+
+    ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    TARGETS = os.path.join(ROOT, "tests", "targets")
+
+    def _run(self, *args):
+        return subprocess.run(
+            [sys.executable, os.path.join(self.TARGETS, "run_scope.py"), *args],
+            capture_output=True, text=True)
+
+    def test_script_runs_and_prints_table(self):
+        if shutil.which("gcc") is None or shutil.which("g++") is None:
+            self.skipTest("no C/C++ compiler to build the targets")
+        r = self._run()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("case", r.stdout)
+        self.assertIn("detected/missed", r.stdout)
+
+    def test_detected_and_missed_cases(self):
+        if shutil.which("gcc") is None or shutil.which("g++") is None:
+            self.skipTest("no C/C++ compiler to build the targets")
+        r = self._run()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        rows = {}
+        for line in r.stdout.splitlines():
+            for key in ("clean: clean_target #1", "(a) ", "(b) ", "(c) ",
+                        "(c2) ", "(c3) ", "(d) "):
+                if line.startswith(key):
+                    rows[key.strip()] = line
+        for key in ("clean: clean_target #1", "(a)", "(b)", "(c)", "(c2)",
+                    "(c3)", "(d)"):
+            if not any(k.startswith(key) for k in rows):
+                self.skipTest(f"case {key!r} not measured: " + r.stdout)
+        a = next(v for k, v in rows.items() if k.startswith("(a)"))
+        self.assertIn("detected", a)
+        self.assertIn("libc.so.6!getuid", a)
+        self.assertIn("text-patch", a)
+        # (c), (c2) and (c3) are reported as anon-exec rows but do not set the
+        # exit code (clean processes have anonymous executable mappings too).
+        for key in ("(c)", "(c2)", "(c3)"):
+            row = next(v for k, v in rows.items() if k.startswith(key))
+            self.assertIn("detected", row, row)
+            self.assertIn("anon-exec", row, row)
+        # (d) LD_PRELOAD: a preload row, not a finding (LD_PRELOAD inherited
+        # by every child of a shell is a false positive on clean processes).
+        d = next(v for k, v in rows.items() if k.startswith("(d)"))
+        self.assertIn("detected", d)
+        self.assertIn("preload", d)
+        self.assertIn("libpreload.so", d)
+        # (b) GOT overwrite and the clean baseline stay missed.
+        for key in ("(b)", "clean: clean_target #1"):
+            row = next(v for k, v in rows.items() if k.startswith(key))
+            self.assertIn("missed", row, row)
+            self.assertNotIn("detected", row, row)
+
+    def test_readme_documents_the_measured_table(self):
+        with open(os.path.join(self.ROOT, "README.md")) as f:
+            readme = f.read()
+        self.assertIn("Detection scope (measured)", readme)
+        self.assertIn("run_scope.py", readme)
+        # The table's real cases, as measured by the script.
+        self.assertIn("(a) .text patch", readme)
+        self.assertIn("(b) GOT entry overwrite", readme)
+        self.assertIn("(c) anonymous executable mapping", readme)
+        self.assertIn("(d) LD_PRELOAD override", readme)
+        self.assertIn("(e) on-disk library replaced", readme)
+
+
 if __name__ == "__main__":
     unittest.main()
