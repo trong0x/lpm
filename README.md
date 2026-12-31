@@ -35,9 +35,19 @@ lpm pe app.exe -i        # PE imports (IAT) / -e exports (EAT)
 Global flags (any position): `-j` JSON, `--csv` CSV, `-C` use the C++ port
 (`LPM_IMPL=cpp` also works), `-h` help.
 Exit codes: `0` clean/ok, `1` findings (`lpm hook`), `2` could not scan/incomplete.
+For `lpm hook`, findings win: `1` when any hook is reported (even if the scan was
+also incomplete, which is still warned on stderr), and `2` only when the scan was
+incomplete and nothing was found.
 
 `./install.sh --no-path` builds without touching `PATH`; `./install.sh --uninstall`
 removes the symlink. It is idempotent; `make -C cpp` is still available directly.
+A pre-existing `~/.local/bin/lpm` that is *not* a link to this repo is never
+overwritten (and `--uninstall` leaves it alone); set `LPM_BIN_DIR` to install
+somewhere else.
+
+A `pip install .` ships only the Python package (`lowlevel/`, `tools/`, `lpm`) —
+it has no C++ port, so `lpm -C` (`LPM_IMPL=cpp`) needs `./install.sh` (or
+`make -C cpp`) to build `cpp/lowlevel-cpp`.
 
 ## Run (long form)
 
@@ -148,7 +158,7 @@ gate.
   value in `rax` and an ok/error flag in `rdx`.
 
 Everything else (structs, PE/ELF logic, JSON emitter) is plain C++17 with
-`-O2 -march=native`. JSON emission is modelled on Python's
+`-O2`. JSON emission is modelled on Python's
 `json.dump(indent=2)` (key ordinals, 2-space indent, `null`, `\uXXXX` escaping)
 to guarantee exact reproduction.
 
