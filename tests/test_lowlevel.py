@@ -1152,10 +1152,18 @@ class TestMappingsJsonParity(unittest.TestCase):
         cc = subprocess.run(
             [cpp, "modscan", "--pid", str(pid), "--mappings", "--format", "json"],
             capture_output=True, text=True)
+        self.assertEqual(py.returncode, 0, py.stderr)
+        self.assertEqual(cc.returncode, 0, cc.stderr)
+        rows = json.loads(py.stdout)
+        self.assertIsInstance(rows, list)
+        self.assertTrue(rows, "mappings JSON has no rows")
+        for key in ("start", "end", "size", "perms", "pathname"):
+            self.assertIn(key, rows[0], f"mappings row lacks {key}: {rows[0]}")
+        # `anonymous` must be a JSON boolean (true/false), not 0/1.
+        self.assertTrue(any(isinstance(r.get("anonymous"), bool) for r in rows),
+                        "no row carries a boolean anonymous flag")
         self.assertEqual(py.stdout, cc.stdout)
         self.assertEqual(py.returncode, cc.returncode)
-        # `anonymous` must be a JSON boolean, not 0/1
-        self.assertRegex(py.stdout, r'"anonymous": (true|false)')
 
 
 class TestProcscanNonexistentPidParity(unittest.TestCase):
@@ -2054,51 +2062,115 @@ class TestFormatEveryCommand(unittest.TestCase):
                               capture_output=True, text=True)
 
     def _cases(self):
-        """(tool, args) that do not depend on the test process itself."""
+        """(tool, args, rc, (shape, keys), csv_header) independent of the PID.
+
+        `rc` is the exact exit code the command must return; `shape` is
+        "object" (a single JSON object), "rows" (a JSON list of dicts) or
+        "empty" (a JSON list with no rows and a header-only CSV); `keys` are
+        the object keys / row keys the JSON must carry; `csv_header` is the
+        exact CSV header row.
+        """
         return [
-            ("pescan", [self.EXE]),
-            ("pescan", [self.EXE, "--imports"]),
-            ("pescan", [self.EXE, "--exports"]),
+            ("pescan", [self.EXE], 0,
+             ("object", ["file", "arch", "machine", "image_base", "entry_point",
+                         "entry_point_va", "sections"]),
+             ["file", "arch", "machine", "image_base", "entry_point",
+              "entry_point_va", "name", "va", "vsz", "raw", "rsz", "perms"]),
+            ("pescan", [self.EXE, "--imports"], 0,
+             ("rows", ["dll", "name", "hint", "ordinal", "iat_rva"]),
+             ["dll", "name", "hint", "ordinal", "iat_rva"]),
+            # hello.exe has no exports: rc 0, empty JSON list, header-only CSV.
+            ("pescan", [self.EXE, "--exports"], 0,
+             ("empty", ["name", "rva", "ordinal"]),
+             ["name", "rva", "ordinal"]),
         ]
 
     def _pid_cases(self, pid):
+        """(tool, args, rc, (shape, keys), csv_header) for this process."""
+        p = str(pid)
+        maps = ["base", "end", "size", "perms", "pathname"]
         return [
-            ("procscan", ["--pid", str(pid)]),
-            ("procscan", ["--pid", str(pid), "--tree"]),
-            ("procscan", ["--pid", str(pid), "--threads"]),
-            ("modscan", ["--pid", str(pid)]),
-            ("modscan", ["--pid", str(pid), "--mappings"]),
-            ("memscan", ["--pid", str(pid)]),
-            ("memscan", ["--pid", str(pid), "--rwx"]),
-            ("memscan", ["--pid", str(pid), "--anon-exec"]),
-            ("importscan", ["--pid", str(pid)]),
-            ("apiresolve", ["--pid", str(pid), "--module", "libc.so.6", "--list"]),
-            ("hookscan", ["--pid", str(pid)]),
+            ("procscan", ["--pid", p], 0,
+             ("rows", ["pid", "ppid", "name", "user", "state", "threads",
+                       "exe", "cmdline"]),
+             ["pid", "ppid", "name", "user", "state", "threads", "exe", "cmdline"]),
+            ("procscan", ["--pid", p, "--tree"], 0,
+             ("object", ["pid", "chain", "children"]),
+             ["role", "pid", "name", "exe"]),
+            ("procscan", ["--pid", p, "--threads"], 0,
+             ("rows", ["tid", "name", "state", "start_addr"]),
+             ["tid", "name", "state", "start_addr"]),
+            ("modscan", ["--pid", p], 0,
+             ("rows", ["base", "end", "size", "pathname"]),
+             ["base", "end", "size", "pathname"]),
+            # JSON keeps `start`; CSV uses `base`.
+            ("modscan", ["--pid", p, "--mappings"], 0,
+             ("rows", ["start", "end", "size", "perms", "pathname"]), maps),
+            ("memscan", ["--pid", p], 0, ("rows", maps), maps),
+            # --rwx has no rows for a plain python process: rc 0, header only.
+            ("memscan", ["--pid", p, "--rwx"], 0, ("empty", maps), maps),
+            ("memscan", ["--pid", p, "--anon-exec"], 0, ("rows", maps), maps),
+            ("importscan", ["--pid", p], 0,
+             ("rows", ["module", "module_base", "import"]),
+             ["module", "module_base", "import"]),
+            ("apiresolve", ["--pid", p, "--module", "libc.so.6", "--list"], 0,
+             ("rows", ["name", "addr", "value", "size", "type"]),
+             ["name", "addr", "value", "size", "type"]),
+            # hookscan exits 2 here: the scan is incomplete (cannot open
+            # /proc/<pid>/mem for this process) and no hook was found.
+            ("hookscan", ["--pid", p], 2,
+             ("empty", ["module", "symbol", "va", "offset", "disk_bytes",
+                        "mem_bytes"]),
+             ["module", "symbol", "va", "offset", "disk_bytes", "mem_bytes"]),
         ]
 
+    def _all_cases(self):
+        return self._cases() + self._pid_cases(os.getpid())
+
     def test_json_is_honoured_by_every_command(self):
-        for tool, args in self._cases() + self._pid_cases(os.getpid()):
+        for tool, args, rc, (shape, keys), _ in self._all_cases():
             r = self._py(tool, args + ["--format", "json"])
-            self.assertIn(r.returncode, (0, 1, 2),
-                          f"{tool} {args} json rc={r.returncode} {r.stderr}")
-            self.assertTrue(r.stdout.strip().startswith(("[", "{")) or
-                            r.stdout.strip() == "",
-                            f"{tool} {args} json is not JSON: {r.stdout[:120]!r}")
+            self.assertEqual(r.returncode, rc,
+                             f"{tool} {args} json rc={r.returncode} {r.stderr}")
+            self.assertNotIn("Traceback", r.stderr, f"{tool} {args} json stderr")
+            doc = json.loads(r.stdout)
+            if shape == "empty":
+                self.assertEqual(doc, [],
+                                 f"{tool} {args} json expected an empty list")
+            elif shape == "object":
+                self.assertIsInstance(doc, dict,
+                                      f"{tool} {args} json is not an object")
+                for key in keys:
+                    self.assertIn(key, doc, f"{tool} {args} json missing {key}")
+            else:
+                self.assertIsInstance(doc, list,
+                                      f"{tool} {args} json is not a list")
+                self.assertTrue(doc, f"{tool} {args} json has no rows")
+                for key in keys:
+                    self.assertIn(key, doc[0],
+                                  f"{tool} {args} json row lacks {key}: {doc[0]}")
 
     def test_csv_is_honoured_by_every_command(self):
-        for tool, args in self._cases() + self._pid_cases(os.getpid()):
+        for tool, args, rc, (shape, _), header in self._all_cases():
             r = self._py(tool, args + ["--format", "csv"])
-            self.assertIn(r.returncode, (0, 1, 2),
-                          f"{tool} {args} csv rc={r.returncode} {r.stderr}")
-            if r.stdout.strip():
-                # csv.DictWriter always writes the header row first.
-                self.assertNotIn("Traceback", r.stderr)
-                header = r.stdout.splitlines()[0]
-                self.assertIn(",", header,
-                              f"{tool} {args} csv header: {header!r}")
+            self.assertEqual(r.returncode, rc,
+                             f"{tool} {args} csv rc={r.returncode} {r.stderr}")
+            self.assertNotIn("Traceback", r.stderr, f"{tool} {args} csv stderr")
+            rows = list(csv.reader(io.StringIO(r.stdout)))
+            self.assertTrue(rows, f"{tool} {args} csv is empty")
+            self.assertEqual(rows[0], header,
+                             f"{tool} {args} csv header: {rows[0]!r}")
+            data = rows[1:]
+            if shape == "empty":
+                self.assertEqual(data, [],
+                                 f"{tool} {args} csv expected only a header: {rows!r}")
+            else:
+                self.assertTrue(data, f"{tool} {args} csv has no data rows")
+                self.assertEqual(len(data[0]), len(header),
+                                 f"{tool} {args} csv row width: {data[0]!r}")
 
     def test_json_and_csv_match_cpp(self):
-        for tool, args in self._cases() + self._pid_cases(os.getpid()):
+        for tool, args, *_ in self._all_cases():
             for fmt in ("json", "csv"):
                 py = self._py(tool, args + ["--format", fmt])
                 cc = self._cpp(tool, args + ["--format", fmt])
@@ -2242,10 +2314,16 @@ class TestModMappingsBaseColumn(unittest.TestCase):
     def test_csv_base_column_is_not_empty(self):
         r = self._py("--format", "csv")
         self.assertEqual(r.returncode, 0, r.stderr)
-        lines = r.stdout.splitlines()
-        self.assertEqual(lines[0].split(",")[0], "base")
-        for line in lines[1:4]:
-            self.assertNotEqual(line.split(",")[0], "", f"empty base: {line!r}")
+        rows = list(csv.reader(io.StringIO(r.stdout)))
+        self.assertEqual(rows[0], ["base", "end", "size", "perms", "pathname"],
+                         f"unexpected csv header: {rows[0]!r}")
+        data = rows[1:]
+        self.assertTrue(data, "csv has no data rows")
+        for row in data[:4]:
+            self.assertEqual(len(row), len(rows[0]), f"short csv row: {row!r}")
+            self.assertTrue(row[0].isdigit(),
+                            f"base is not a numeric address: {row[0]!r}")
+            self.assertNotEqual(row[1], "", f"empty end: {row!r}")
 
     def test_cpp_table_base_column_is_not_empty(self):
         r = self._cpp()
