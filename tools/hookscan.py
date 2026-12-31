@@ -152,6 +152,38 @@ def _dynsym_functions(elf: elfsym.ElfFile) -> list[elfsym.Symbol]:
     return out
 
 
+def _symbol_for(addr: int, funcs: list[elfsym.Symbol]) -> str | None:
+    """Name of the function whose [value, value+size) contains `addr`.
+
+    When several symbols cover the address (aliases such as
+    malloc/__libc_malloc), the shortest name wins (ties: lexicographic).
+    """
+    best: str | None = None
+    for s in funcs:
+        if s.value <= addr < s.value + s.size:
+            if best is None or (len(s.name), s.name) < (len(best), best):
+                best = s.name
+    return best
+
+
+def _split_run(start: int, end: int,
+               funcs: list[elfsym.Symbol]) -> list[tuple[int, int, str | None]]:
+    """Split the byte run [start, end) at function boundaries.
+
+    A single contiguous diff run can straddle the boundary between two
+    adjacent functions. Each function then gets its own row, with the bytes
+    split at the function boundary (so the per-function byte ranges are
+    contiguous and cover the whole run). A run that stays inside one function
+    yields a single segment. Aliases covering the same address collapse to
+    the shortest name, exactly like `_symbol_for`.
+    """
+    cuts = sorted({s.value for s in funcs
+                   if s.value < end and start < s.value + s.size
+                   and start < s.value < end})
+    bounds = [start, *cuts, end]
+    return [(a, b, _symbol_for(a, funcs)) for a, b in zip(bounds, bounds[1:])]
+
+
 def _rows_for_module(pid: int, path: str, lowest_start: int,
                      lowest_end: int | None = None) -> tuple[list[dict], bool]:
     """Return (rows, incomplete). `incomplete` is True if the module could not
@@ -191,23 +223,32 @@ def _rows_for_module(pid: int, path: str, lowest_start: int,
         incomplete = False
 
     # 1) Whole-.text comparison: report contiguous mismatched byte runs.
+    #    Each run is split at function boundaries so a run that straddles two
+    #    functions becomes one row per function, with the bytes split at the
+    #    boundary; each row is attributed to the symbol whose
+    #    [value, value+size) contains its start (shortest name for aliases).
+    funcs = _dynsym_functions(elf)
     n = min(len(disk), len(mem))
+    diff_ranges: list[tuple[int, int]] = []
     i = 0
     while i < n:
         if disk[i] != mem[i]:
             j = i
             while j < n and disk[j] != mem[j]:
                 j += 1
-            d = disk[i:j]
-            m = mem[i:j]
-            rows.append({
-                "module": os.path.basename(path),
-                "symbol": None,
-                "va": hex(sec_va + i),
-                "offset": hex(i),
-                "disk_bytes": d.hex(),
-                "mem_bytes": m.hex(),
-            })
+            diff_ranges.append((i, j))
+            for a, b, sym in _split_run(text["addr"] + i, text["addr"] + j,
+                                        funcs):
+                seg_lo = a - text["addr"]
+                seg_hi = b - text["addr"]
+                rows.append({
+                    "module": os.path.basename(path),
+                    "symbol": sym,
+                    "va": hex(sec_va + seg_lo),
+                    "offset": hex(seg_lo),
+                    "disk_bytes": disk[seg_lo:seg_hi].hex(),
+                    "mem_bytes": mem[seg_lo:seg_hi].hex(),
+                })
             i = j
         else:
             i += 1
@@ -217,8 +258,11 @@ def _rows_for_module(pid: int, path: str, lowest_start: int,
     #    starts at the same address as a .text diff row, merge: keep the .text
     #    row's byte range and attach a symbol name (the shortest name when
     #    several aliases share the prologue, e.g. malloc/__libc_malloc).
+    #    A prologue mismatch already covered by a .text diff run (e.g. a patch
+    #    in the middle of a function) is not reported again: the run was
+    #    already attributed to the symbol.
     by_va = {r["va"]: r for r in rows}
-    for sym in _dynsym_functions(elf):
+    for sym in funcs:
         if sym.value < text["addr"] or sym.value >= text["addr"] + sec_size:
             continue
         off = sym.value - text["addr"]
@@ -232,6 +276,8 @@ def _rows_for_module(pid: int, path: str, lowest_start: int,
         if len(m) < plen:
             continue
         if d != m:
+            if any(a < off + plen and off < b for a, b in diff_ranges):
+                continue
             va = hex(sec_va + off)
             existing = by_va.get(va)
             if existing is not None and existing["symbol"] is None:
@@ -259,7 +305,9 @@ def _rows_for_module(pid: int, path: str, lowest_start: int,
 
 def cmd_scan(args) -> int:
     try:
-        ranges = maps.module_ranges(args.pid, strict=True)
+        # Only files with at least one executable mapping are code modules;
+        # mapped data files (locale archives, caches) are ignored up front.
+        ranges = maps.module_ranges(args.pid, strict=True, executable_only=True)
     except OSError as e:
         print(f"cannot read /proc/{args.pid}/maps: {e}", file=sys.stderr)
         return 2
@@ -284,9 +332,12 @@ def cmd_scan(args) -> int:
             incomplete = True
     emit(rows, ["module", "symbol", "va", "offset", "disk_bytes", "mem_bytes"],
          fmt=args.format)
-    if incomplete:
-        return 2
-    return 1 if rows else 0
+    # Findings take precedence over an incomplete scan: exit 1 when hooks were
+    # found (the warning about the incomplete scan is already on stderr), and
+    # exit 2 only when the scan was incomplete and nothing was found.
+    if rows:
+        return 1
+    return 2 if incomplete else 0
 
 
 def main(argv=None) -> int:

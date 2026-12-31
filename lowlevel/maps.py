@@ -143,19 +143,27 @@ def find_module(paths, module: str) -> tuple[str | None, list[str]]:
     return None, partial
 
 
-def module_ranges(pid: int, strict: bool = False) -> dict[str, tuple[int, int]]:
+def module_ranges(pid: int, strict: bool = False,
+                  executable_only: bool = False) -> dict[str, tuple[int, int]]:
     """Group contiguous mappings by pathname -> overall (min_start, max_end).
 
     Only file-backed mappings (pathname starting with '/') are considered
-    modules/libraries.
+    modules/libraries. With executable_only=True a file is only included when
+    at least one of its mappings is executable (a code module); data files
+    that are merely mapped (e.g. locale archives, gconv caches) are skipped.
     """
     ranges: dict[str, tuple[int, int]] = {}
+    exec_paths: set[str] = set()
     for m in read_maps(pid, strict=strict):
         if not m.pathname.startswith("/"):
             continue
+        if m.executable:
+            exec_paths.add(m.pathname)
         cur = ranges.get(m.pathname)
         if cur is None:
             ranges[m.pathname] = (m.start, m.end)
         else:
             ranges[m.pathname] = (min(cur[0], m.start), max(cur[1], m.end))
+    if executable_only:
+        ranges = {p: r for p, r in ranges.items() if p in exec_paths}
     return ranges

@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <cctype>
 #include <algorithm>
+#include <tuple>
 
 using namespace ll;
 
@@ -14,11 +15,13 @@ using namespace ll;
 // Value is either a string, integer, null, or raw. We keep keys in insertion
 // order (vector of pairs) to match Python dict order exactly.
 struct JVal {
-    enum Kind { STR, INT, NULLV, BOOL } kind = NULLV;
+    enum Kind { STR, INT, NULLV, BOOL, ARR, OBJ } kind = NULLV;
     std::string s;
     long long i = 0;
     unsigned long long u = 0;
     bool b = false;
+    std::vector<JVal> arr;                          // ARR
+    std::vector<std::pair<std::string, JVal>> obj;  // OBJ
     static JVal str(const std::string& v) { JVal j; j.kind = STR; j.s = v; return j; }
     static JVal num(long long v) { JVal j; j.kind = INT; j.i = v; return j; }
     static JVal unum(unsigned long long v) {
@@ -27,6 +30,10 @@ struct JVal {
     }
     static JVal null() { JVal j; j.kind = NULLV; return j; }
     static JVal boolean(bool v) { JVal j; j.kind = BOOL; j.b = v; return j; }
+    static JVal array(std::vector<JVal> v) { JVal j; j.kind = ARR; j.arr = std::move(v); return j; }
+    static JVal object(std::vector<std::pair<std::string, JVal>> v) {
+        JVal j; j.kind = OBJ; j.obj = std::move(v); return j;
+    }
     bool unsigned_val = false;
 };
 
@@ -41,6 +48,7 @@ static void emit_json_val(std::string& out, const JVal& v) {
             break;
         case JVal::NULLV: out += "null"; break;
         case JVal::BOOL: out += v.b ? "true" : "false"; break;
+        default: break;  // ARR/OBJ are emitted by emit_pp, not here
     }
 }
 
@@ -78,6 +86,56 @@ static std::string dump_object(const Row& row) {
     return out;
 }
 
+// js function name; Python emits f"0x{p.machine:04x}" for the PE machine.
+static std::string hex_lower_4(uint64_t v) {
+    static const char* digits = "0123456789abcdef";
+    std::string out = "0x";
+    for (int shift = 12; shift >= 0; shift -= 4)
+        out += digits[(v >> shift) & 0xF];
+    return out;
+}
+
+// Recursive pretty-printer mirroring Python json.dump(indent=2) for nested
+// dicts/lists (used by procscan --tree and pescan overview JSON).
+static void emit_pp(std::string& out, const JVal& v, int lvl) {
+    std::string ind((size_t)lvl * 2, ' ');
+    std::string ind1((size_t)(lvl + 1) * 2, ' ');
+    switch (v.kind) {
+        case JVal::ARR: {
+            if (v.arr.empty()) { out += "[]"; return; }
+            out += "[\n";
+            for (size_t i = 0; i < v.arr.size(); ++i) {
+                out += ind1;
+                emit_pp(out, v.arr[i], lvl + 1);
+                if (i + 1 < v.arr.size()) out += ",";
+                out += "\n";
+            }
+            out += ind + "]";
+            return;
+        }
+        case JVal::OBJ: {
+            if (v.obj.empty()) { out += "{}"; return; }
+            out += "{\n";
+            for (size_t i = 0; i < v.obj.size(); ++i) {
+                out += ind1 + "\"" + json_escape(v.obj[i].first) + "\": ";
+                emit_pp(out, v.obj[i].second, lvl + 1);
+                if (i + 1 < v.obj.size()) out += ",";
+                out += "\n";
+            }
+            out += ind + "}";
+            return;
+        }
+        default:
+            emit_json_val(out, v);
+    }
+}
+
+static std::string dump_pp(const JVal& v) {
+    std::string out;
+    emit_pp(out, v, 0);
+    return out;
+}
+
 // Table emitter: two-space column separation, "-" underline. Best-effort
 // human layout (the JSON path is the byte-exact one). Matches Python's widths.
 static void emit_table(const std::vector<Row>& rows,
@@ -95,6 +153,7 @@ static void emit_table(const std::vector<Row>& rows,
                                                       : std::to_string(kv.second.i);
                     case JVal::NULLV: return "None";
                     case JVal::BOOL: return kv.second.b ? "True" : "False";
+                    default: return "";
                 }
             }
         return "";
@@ -129,14 +188,68 @@ static void emit_table(const std::vector<Row>& rows,
 static bool want_json(const std::string& fmt) { return fmt == "json"; }
 static bool want_csv(const std::string& fmt) { return fmt == "csv"; }
 
-// ---- procscan -----------------------------------------------------------
-static long long parse_ll_or(const char* s, long long def) {
-    if (!s) return def;
-    uint64_t v = 0;
-    if (!parse_u64_dec(s, strlen(s), v)) return def;
-    return (long long)v;
+// CSV cell text matching Python's csv.DictWriter on emit_csv values:
+// strings as-is, ints in decimal, None as "", bool as True/False.
+static std::string csv_cell(const Row& r, const std::string& key) {
+    for (const auto& kv : r)
+        if (kv.first == key) {
+            switch (kv.second.kind) {
+                case JVal::STR: return kv.second.s;
+                case JVal::INT:
+                    return kv.second.unsigned_val ? std::to_string(kv.second.u)
+                                                  : std::to_string(kv.second.i);
+                case JVal::NULLV: return "";
+                case JVal::BOOL: return kv.second.b ? "True" : "False";
+                default: return "";
+            }
+        }
+    return "";
 }
 
+// Minimal quoting like Python's csv QUOTE_MINIMAL: quote when the field
+// contains the delimiter, a quote, CR or LF (doubling embedded quotes).
+static std::string csv_quote(const std::string& s) {
+    bool need = false;
+    for (char c : s)
+        if (c == ',' || c == '"' || c == '\r' || c == '\n') { need = true; break; }
+    if (!need) return s;
+    std::string out = "\"";
+    for (char c : s) {
+        if (c == '"') out += "\"\"";
+        else out += c;
+    }
+    out += "\"";
+    return out;
+}
+
+// CSV emitter: header + rows, CRLF line endings (Python csv default).
+static void emit_csv(const std::vector<Row>& rows,
+                     const std::vector<std::string>& fields) {
+    std::string line;
+    for (size_t f = 0; f < fields.size(); ++f) {
+        if (f) line += ",";
+        line += csv_quote(fields[f]);
+    }
+    printf("%s\r\n", line.c_str());
+    for (const auto& r : rows) {
+        line.clear();
+        for (size_t f = 0; f < fields.size(); ++f) {
+            if (f) line += ",";
+            line += csv_quote(csv_cell(r, fields[f]));
+        }
+        printf("%s\r\n", line.c_str());
+    }
+}
+
+// Dispatch on --format: json / csv / table.
+static void emit_rows(const std::string& fmt, const std::vector<Row>& rows,
+                      const std::vector<std::string>& fields) {
+    if (want_json(fmt)) { printf("%s\n", dump_rows(rows).c_str()); return; }
+    if (want_csv(fmt)) { emit_csv(rows, fields); return; }
+    emit_table(rows, fields);
+}
+
+// ---- procscan -----------------------------------------------------------
 static Row proc_row(const ProcessInfo& p) {
     Row r;
     r.push_back({"pid", JVal::num(p.pid)});
@@ -174,12 +287,8 @@ static int cmd_procscan(const std::string& fmt, int pid, const std::string& name
     } else {
         for (const auto& p : all_processes()) rows.push_back(proc_row(p));
     }
-    if (want_json(fmt)) {
-        printf("%s\n", dump_rows(rows).c_str());
-    } else {
-        emit_table(rows, {"pid", "ppid", "name", "user", "state",
+    emit_rows(fmt, rows, {"pid", "ppid", "name", "user", "state",
                           "threads", "exe", "cmdline"});
-    }
     return 0;
 }
 
@@ -204,10 +313,11 @@ static int cmd_modscan(const std::string& fmt, int pid, bool mappings) {
             r.push_back({"inode", JVal::unum(m.inode)});
             r.push_back({"pathname", JVal::str(m.pathname)});
             r.push_back({"anonymous", JVal::boolean(m.is_anonymous())});
+            // Table/CSV columns are keyed "base"; JSON rows keep "start".
+            if (!want_json(fmt)) r.push_back({"base", JVal::unum(m.start)});
             rows.push_back(r);
         }
-        if (want_json(fmt)) { printf("%s\n", dump_rows(rows).c_str()); return 0; }
-        emit_table(rows, {"base", "end", "size", "perms", "pathname"});
+        emit_rows(fmt, rows, {"base", "end", "size", "perms", "pathname"});
         return 0;
     }
     auto ranges = module_ranges(pid);
@@ -220,11 +330,7 @@ static int cmd_modscan(const std::string& fmt, int pid, bool mappings) {
         r.push_back({"pathname", JVal::str(kv.first)});
         rows.push_back(r);
     }
-    if (want_json(fmt)) {
-        printf("%s\n", dump_rows(rows).c_str());
-    } else {
-        emit_table(rows, {"base", "end", "size", "pathname"});
-    }
+    emit_rows(fmt, rows, {"base", "end", "size", "pathname"});
     return 0;
 }
 
@@ -248,11 +354,7 @@ static int cmd_memscan(const std::string& fmt, int pid, bool rwx, bool anon_exec
         r.push_back({"pathname", JVal::str(m.pathname)});
         rows.push_back(r);
     }
-    if (want_json(fmt)) {
-        printf("%s\n", dump_rows(rows).c_str());
-    } else {
-        emit_table(rows, {"base", "end", "size", "perms", "pathname"});
-    }
+    emit_rows(fmt, rows, {"base", "end", "size", "perms", "pathname"});
     return 0;
 }
 
@@ -412,11 +514,7 @@ static int cmd_memscan_scan(const std::string& fmt, int pid,
     std::vector<Row> rows = scan_hex_rows(pid, hex_pattern, limit, max_size,
                                           fatal, incomplete);
     if (fatal) return 2;
-    if (want_json(fmt)) {
-        printf("%s\n", dump_rows(rows).c_str());
-    } else {
-        emit_table(rows, {"address", "perms", "pathname"});
-    }
+    emit_rows(fmt, rows, {"address", "perms", "pathname"});
     return incomplete ? 2 : 0;
 }
 
@@ -560,6 +658,57 @@ static std::vector<Row> hookscan_rows_for_module(int pid, const std::string& pat
     };
     // Row index by offset, for merging prologue rows into .text diff rows.
     std::vector<std::pair<uint64_t, size_t>> row_by_off;
+    // Ranges of the .text diff runs (offsets within the section), for
+    // deciding whether a prologue mismatch is already covered by a diff row.
+    std::vector<std::pair<uint64_t, uint64_t>> diff_ranges;
+
+    // Exported functions (STT_FUNC, name + size > 0), collected once; a
+    // .text diff run is split at function boundaries so a run straddling two
+    // adjacent functions becomes one row per function, with the bytes split
+    // at the boundary. Each row is attributed to the symbol whose
+    // [value, value+size) contains its start (shortest name among aliases).
+    std::vector<Symbol> funcs;
+    for (const auto& s : elf.read_symbols(true)) {
+        if (s.stype != STT_FUNC || s.name.empty() || s.size == 0) continue;
+        funcs.push_back(s);
+    }
+    auto symbol_for = [&](uint64_t addr) -> const Symbol* {
+        const Symbol* best = nullptr;
+        for (const auto& s : funcs) {
+            if (addr < s.value || addr >= s.value + s.size) continue;
+            if (!best ||
+                std::make_pair(s.name.size(), s.name) <
+                    std::make_pair(best->name.size(), best->name))
+                best = &s;
+        }
+        return best;
+    };
+    // Split the VA run [start, end) at function boundaries: one
+    // (seg_start, seg_end, symbol) per function touched by the run.
+    auto split_run = [&](uint64_t start, uint64_t end) {
+        std::vector<uint64_t> cuts;
+        for (const auto& s : funcs) {
+            if (s.value <= start || s.value >= end) continue;
+            if (start < s.value + s.size) cuts.push_back(s.value);
+        }
+        std::sort(cuts.begin(), cuts.end());
+        cuts.erase(std::unique(cuts.begin(), cuts.end()), cuts.end());
+        std::vector<std::pair<uint64_t, uint64_t>> bounds;
+        uint64_t prev = start;
+        for (uint64_t c : cuts) {
+            if (c <= prev) continue;
+            bounds.emplace_back(prev, c);
+            prev = c;
+        }
+        bounds.emplace_back(prev, end);
+        std::vector<std::tuple<uint64_t, uint64_t, std::string>> out;
+        for (const auto& bnd : bounds) {
+            const Symbol* sym = symbol_for(bnd.first);
+            out.emplace_back(bnd.first, bnd.second,
+                             sym ? sym->name : std::string());
+        }
+        return out;
+    };
 
     size_t n = std::min(disk.size(), mem.size());
     size_t i = 0;
@@ -567,8 +716,15 @@ static std::vector<Row> hookscan_rows_for_module(int pid, const std::string& pat
         if (disk[i] != mem[i]) {
             size_t j = i;
             while (j < n && disk[j] != mem[j]) j++;
-            row_by_off.emplace_back((uint64_t)i, rows.size());
-            add_row("", i, j - i, false);
+            diff_ranges.emplace_back((uint64_t)i, (uint64_t)j);
+            for (const auto& seg : split_run(taddr + i, taddr + j)) {
+                uint64_t lo = std::get<0>(seg) - taddr;
+                uint64_t hi = std::get<1>(seg) - taddr;
+                if (lo == i) row_by_off.emplace_back((uint64_t)i, rows.size());
+                const std::string& sym = std::get<2>(seg);
+                if (!sym.empty()) add_row(sym, lo, (size_t)(hi - lo), true);
+                else add_row("", lo, (size_t)(hi - lo), false);
+            }
             i = j;
         } else {
             i++;
@@ -577,7 +733,9 @@ static std::vector<Row> hookscan_rows_for_module(int pid, const std::string& pat
     // Exported function prologue checks (.dynsym STT_FUNC, name + size > 0).
     // A prologue mismatch starting at an already-reported .text row is merged
     // into that row, attaching the symbol name (shortest name wins among
-    // aliases at the same address).
+    // aliases at the same address). A prologue mismatch already covered by a
+    // .text diff run (e.g. a patch in the middle of a function) is not
+    // reported again: the run was already attributed to the symbol.
     const uint64_t PROLOGUE_N = 16;
     auto set_symbol = [](Row& r, const std::string& name) {
         for (auto& kv : r) {
@@ -592,8 +750,7 @@ static std::vector<Row> hookscan_rows_for_module(int pid, const std::string& pat
             return;
         }
     };
-    for (const auto& sym : elf.read_symbols(true)) {
-        if (sym.stype != STT_FUNC || sym.name.empty() || sym.size == 0) continue;
+    for (const auto& sym : funcs) {
         if (sym.value < taddr || sym.value >= taddr + tsize) continue;
         uint64_t off = sym.value - taddr;
         if (off >= disk.size()) continue;
@@ -602,6 +759,11 @@ static std::vector<Row> hookscan_rows_for_module(int pid, const std::string& pat
         if (plen == 0) continue;
         if (mem.size() < off + plen) continue;
         if (disk.compare(off, plen, mem, off, plen) != 0) {
+            bool covered = false;
+            for (const auto& r : diff_ranges) {
+                if (r.first < off + plen && off < r.second) covered = true;
+            }
+            if (covered) continue;
             bool merged = false;
             for (const auto& e : row_by_off) {
                 if (e.first == off) {
@@ -626,7 +788,9 @@ static bool find_module_in(
 static int cmd_hookscan(const std::string& fmt, int pid,
                         const std::string& module) {
     bool ok = false;
-    auto ranges = module_ranges_checked(pid, ok);
+    // Only files with at least one executable mapping are code modules;
+    // mapped data files (locale archives, caches) are ignored up front.
+    auto ranges = module_ranges_checked(pid, ok, true);
     if (!ok) {
         fprintf(stderr, "cannot read /proc/%d/maps\n", pid);
         return 2;
@@ -670,13 +834,9 @@ static int cmd_hookscan(const std::string& fmt, int pid,
         rows.insert(rows.end(), sub.begin(), sub.end());
         if (inc) incomplete = true;
     }
-    if (want_json(fmt)) {
-        printf("%s\n", dump_rows(rows).c_str());
-    } else {
-        emit_table(rows, {"module", "symbol", "va", "offset",
+    emit_rows(fmt, rows, {"module", "symbol", "va", "offset",
                           "disk_bytes", "mem_bytes"});
-    }
-    if (incomplete) return 2;
+    if (incomplete) return rows.empty() ? 2 : 1;
     return rows.empty() ? 0 : 1;
 }
 // ---- apiresolve ---------------------------------------------------------
@@ -752,8 +912,7 @@ static int cmd_apiresolve(const std::string& fmt, int pid, const std::string& mo
             r.push_back({"type", JVal::num(s.stype)});
             rows.push_back(r);
         }
-        if (want_json(fmt)) printf("%s\n", dump_rows(rows).c_str());
-        else emit_table(rows, {"name", "addr", "value", "size", "type"});
+        emit_rows(fmt, rows, {"name", "addr", "value", "size", "type"});
         return 0;
     }
     if (!symbol.empty()) {
@@ -769,7 +928,11 @@ static int cmd_apiresolve(const std::string& fmt, int pid, const std::string& mo
         r.push_back({"symbol", JVal::str(symbol)});
         r.push_back({"address", JVal::str(hex_lower(resolved))});
         r.push_back({"module_base", JVal::str(hex_lower(start))});
-        printf("%s\n", dump_object(r).c_str());
+        if (want_csv(fmt))
+            emit_csv({r}, {"pid", "module", "symbol", "address",
+                           "module_base"});
+        else
+            printf("%s\n", dump_object(r).c_str());
         if (found.stype == STT_GNU_IFUNC) {
             fprintf(stderr, "note: %s is an IFUNC; %s is the resolver, not the "
                             "final implementation\n",
@@ -801,7 +964,11 @@ static int cmd_apiresolve(const std::string& fmt, int pid, const std::string& mo
         r.push_back({"symbol_addr", JVal::str(hex_lower(best_va))});
         r.push_back({"offset", JVal::str(hex_lower(addr - best_va))});
         r.push_back({"module", JVal::str(path)});
-        printf("%s\n", dump_object(r).c_str());
+        if (want_csv(fmt))
+            emit_csv({r}, {"address", "symbol", "symbol_addr", "offset",
+                           "module"});
+        else
+            printf("%s\n", dump_object(r).c_str());
         return 0;
     }
     return 2;
@@ -852,8 +1019,7 @@ static int cmd_importscan(const std::string& fmt, int pid, const std::string& mo
             rows.push_back(r);
         }
     }
-    if (want_json(fmt)) printf("%s\n", dump_rows(rows).c_str());
-    else emit_table(rows, {"module", "module_base", "import"});
+    emit_rows(fmt, rows, {"module", "module_base", "import"});
     return 0;
 }
 
@@ -862,12 +1028,19 @@ static int cmd_pescan(const std::string& fmt, const std::string& path,
                       bool imports, bool exports) {
     PeFile p;
     if (!p.parse(path)) {
-        fprintf(stderr, "cannot parse %s: not a PE file\n", path.c_str());
-        return 1;
+        fprintf(stderr, "cannot parse %s: %s\n", path.c_str(),
+                p.error.empty() ? "not a PE file" : p.error.c_str());
+        return 2;
     }
     if (imports) {
         std::vector<Row> rows;
-        for (const auto& i : p.imports()) {
+        auto imps = p.imports();
+        if (!p.error.empty()) {
+            fprintf(stderr, "cannot parse %s: %s\n", path.c_str(),
+                    p.error.c_str());
+            return 2;
+        }
+        for (const auto& i : imps) {
             Row r;
             r.push_back({"dll", JVal::str(i.dll)});
             r.push_back({"name", JVal::str(i.name)});
@@ -876,8 +1049,7 @@ static int cmd_pescan(const std::string& fmt, const std::string& path,
             r.push_back({"iat_rva", JVal::str(hex_lower(i.iat_rva))});
             rows.push_back(r);
         }
-        if (want_json(fmt)) printf("%s\n", dump_rows(rows).c_str());
-        else emit_table(rows, {"dll", "name", "hint", "ordinal", "iat_rva"});
+        emit_rows(fmt, rows, {"dll", "name", "hint", "ordinal", "iat_rva"});
         return 0;
     }
     if (exports) {
@@ -889,12 +1061,59 @@ static int cmd_pescan(const std::string& fmt, const std::string& path,
             r.push_back({"ordinal", JVal::num(e.ordinal)});
             rows.push_back(r);
         }
-        if (want_json(fmt)) printf("%s\n", dump_rows(rows).c_str());
-        else emit_table(rows, {"name", "rva", "ordinal"});
+        emit_rows(fmt, rows, {"name", "rva", "ordinal"});
+        return 0;
+    }
+    std::string arch = p.is_64 ? "PE32+ (64-bit)" : "PE32 (32-bit)";
+    if (want_json(fmt)) {
+        std::vector<JVal> secs;
+        for (const auto& s : p.sections) {
+            std::vector<std::pair<std::string, JVal>> so;
+            so.emplace_back("name", JVal::str(s.name));
+            so.emplace_back("virtual_address", JVal::str(hex_lower(s.virtual_address)));
+            so.emplace_back("virtual_size", JVal::unum(s.virtual_size));
+            so.emplace_back("raw_size", JVal::unum(s.raw_size));
+            so.emplace_back("permissions", JVal::str(s.perms()));
+            secs.push_back(JVal::object(std::move(so)));
+        }
+        std::vector<std::pair<std::string, JVal>> o;
+        o.emplace_back("file", JVal::str(p.path));
+        o.emplace_back("arch", JVal::str(arch));
+        o.emplace_back("machine", JVal::str(hex_lower_4(p.machine)));
+        o.emplace_back("image_base", JVal::str(hex_lower(p.image_base)));
+        o.emplace_back("entry_point", JVal::str(hex_lower(p.entry_point_rva)));
+        o.emplace_back("entry_point_va",
+                       JVal::str(hex_lower(p.image_base + p.entry_point_rva)));
+        o.emplace_back("sections", JVal::array(std::move(secs)));
+        printf("%s\n", dump_pp(JVal::object(std::move(o))).c_str());
+        return 0;
+    }
+    if (want_csv(fmt)) {
+        std::vector<Row> rows;
+        for (const auto& s : p.sections) {
+            Row r;
+            r.push_back({"file", JVal::str(p.path)});
+            r.push_back({"arch", JVal::str(arch)});
+            r.push_back({"machine", JVal::str(hex_lower_4(p.machine))});
+            r.push_back({"image_base", JVal::str(hex_lower(p.image_base))});
+            r.push_back({"entry_point", JVal::str(hex_lower(p.entry_point_rva))});
+            r.push_back({"entry_point_va",
+                         JVal::str(hex_lower(p.image_base + p.entry_point_rva))});
+            r.push_back({"name", JVal::str(s.name)});
+            r.push_back({"va", JVal::str(hex_lower(s.virtual_address))});
+            r.push_back({"vsz", JVal::unum(s.virtual_size)});
+            r.push_back({"raw", JVal::str(hex_lower(s.raw_ptr))});
+            r.push_back({"rsz", JVal::unum(s.raw_size)});
+            r.push_back({"perms", JVal::str(s.perms())});
+            rows.push_back(r);
+        }
+        emit_csv(rows, {"file", "arch", "machine", "image_base", "entry_point",
+                        "entry_point_va", "name", "va", "vsz", "raw", "rsz",
+                        "perms"});
         return 0;
     }
     printf("file:        %s\n", p.path.c_str());
-    printf("arch:        %s\n", p.is_64 ? "PE32+ (64-bit)" : "PE32 (32-bit)");
+    printf("arch:        %s\n", arch.c_str());
     printf("machine:     0x%04x\n", p.machine);
     printf("image_base:  0x%llx\n", (unsigned long long)p.image_base);
     printf("entry_point: 0x%x  (VA 0x%llx)\n", p.entry_point_rva,
@@ -964,22 +1183,69 @@ int main(int argc, char** argv) {
     if (tool == "procscan") {
         if (tree && pid > 0) {
             auto procs = all_processes();
+            auto find_proc = [&](int id) -> const ProcessInfo* {
+                for (const auto& p : procs) if (p.pid == id) return &p;
+                return nullptr;
+            };
+            if (find_proc(pid) == nullptr) {
+                fprintf(stderr, "no such process: %d\n", pid);
+                return 2;
+            }
             auto chain = ancestors(pid, procs);
+            auto kids = children(pid, procs);
+            if (want_json(fmt)) {
+                auto node = [](int id, const ProcessInfo* pp) -> JVal {
+                    std::vector<std::pair<std::string, JVal>> o;
+                    o.emplace_back("pid", JVal::num(id));
+                    o.emplace_back("name", JVal::str(pp ? pp->name : ""));
+                    o.emplace_back("exe", JVal::str(pp ? pp->exe : ""));
+                    return JVal::object(std::move(o));
+                };
+                std::vector<JVal> arr_chain, arr_kids;
+                for (int id : chain) arr_chain.push_back(node(id, find_proc(id)));
+                for (int k : kids) arr_kids.push_back(node(k, find_proc(k)));
+                std::vector<std::pair<std::string, JVal>> o;
+                o.emplace_back("pid", JVal::num(pid));
+                o.emplace_back("chain", JVal::array(std::move(arr_chain)));
+                o.emplace_back("children", JVal::array(std::move(arr_kids)));
+                printf("%s\n", dump_pp(JVal::object(std::move(o))).c_str());
+                return 0;
+            }
+            if (want_csv(fmt)) {
+                std::vector<Row> rows;
+                for (int id : chain) {
+                    const ProcessInfo* pp = find_proc(id);
+                    Row r;
+                    r.push_back({"role", JVal::str("chain")});
+                    r.push_back({"pid", JVal::num(id)});
+                    r.push_back({"name", JVal::str(pp ? pp->name : "")});
+                    r.push_back({"exe", JVal::str(pp ? pp->exe : "")});
+                    rows.push_back(r);
+                }
+                for (int k : kids) {
+                    const ProcessInfo* pp = find_proc(k);
+                    Row r;
+                    r.push_back({"role", JVal::str("child")});
+                    r.push_back({"pid", JVal::num(k)});
+                    r.push_back({"name", JVal::str(pp ? pp->name : "")});
+                    r.push_back({"exe", JVal::str(pp ? pp->exe : "")});
+                    rows.push_back(r);
+                }
+                emit_csv(rows, {"role", "pid", "name", "exe"});
+                return 0;
+            }
             printf("Parent chain (leaf -> root):\n");
             for (size_t d = 0; d < chain.size(); ++d) {
-                const ProcessInfo* pp = nullptr;
-                for (const auto& p : procs) if (p.pid == chain[d]) { pp = &p; break; }
+                const ProcessInfo* pp = find_proc(chain[d]);
                 std::string indent(d * 2, ' ');
                 printf("%s%d %s  [%s]\n", indent.c_str(), chain[d],
                        pp ? pp->name.c_str() : "",
                        pp ? (pp->exe.empty() ? "?" : pp->exe.c_str()) : "?");
             }
-            auto kids = children(pid, procs);
             if (!kids.empty()) {
                 printf("\nChildren:\n");
                 for (int k : kids) {
-                    const ProcessInfo* pp = nullptr;
-                    for (const auto& p : procs) if (p.pid == k) { pp = &p; break; }
+                    const ProcessInfo* pp = find_proc(k);
                     printf("  %d %s  [%s]\n", k, pp ? pp->name.c_str() : "",
                            pp ? (pp->exe.empty() ? "?" : pp->exe.c_str()) : "?");
                 }
@@ -987,6 +1253,11 @@ int main(int argc, char** argv) {
             return 0;
         }
         if (threads && pid > 0) {
+            ProcessInfo self;
+            if (!read_process(pid, self)) {
+                fprintf(stderr, "no such process: %d\n", pid);
+                return 2;
+            }
             std::vector<Row> rows;
             for (const auto& t : read_threads(pid)) {
                 Row r;
@@ -996,8 +1267,7 @@ int main(int argc, char** argv) {
                 r.push_back({"start_addr", JVal::null()});
                 rows.push_back(r);
             }
-            if (want_json(fmt)) printf("%s\n", dump_rows(rows).c_str());
-            else emit_table(rows, {"tid", "name", "state", "start_addr"});
+            emit_rows(fmt, rows, {"tid", "name", "state", "start_addr"});
             return 0;
         }
         return cmd_procscan(fmt, pid, name);

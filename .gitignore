@@ -14,6 +14,10 @@ scripts/patched
 # CI / tooling caches
 .ruff_cache/
 
+# Packaging (setuptools) build outputs
+build/
+*.egg-info/
+
 # Archives / local bundles
 *.zip
 

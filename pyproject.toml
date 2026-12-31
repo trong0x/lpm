@@ -18,9 +18,10 @@ Issues = "https://github.com/trong0x/lpm/issues"
 
 [tool.setuptools]
 py-modules = []
+script-files = ["lpm"]
 
 [tool.setuptools.packages.find]
-include = ["lowlevel*"]
+include = ["lowlevel*", "tools*"]
 
 # --- Tooling (not part of runtime) -------------------------------------------
 # Runtime is stdlib only; dev tools are installed by CI into the job venv.

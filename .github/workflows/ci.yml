@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [master, main]
+    tags: ["v*"]
   pull_request:
     branches: [master, main]
   workflow_dispatch:
@@ -37,7 +38,11 @@ jobs:
         run: python -m pip install --upgrade pip ruff flake8
 
       - name: Bash syntax check
-        run: bash -n install.sh scripts/difftest.sh
+        run: |
+          for f in install.sh scripts/*.sh; do
+            echo "bash -n $f"
+            bash -n "$f"
+          done
 
       - name: Python syntax check
         run: python -m py_compile lpm lowlevel/*.py tools/*.py tests/*.py scripts/*.py
@@ -206,7 +211,8 @@ jobs:
         run: |
           make -C cpp
           chmod +x lpm install.sh
-          tar -czf lowlevel-src.tar.gz --exclude=.venv --exclude=.git .
+          git archive --format=tar.gz --prefix="lpm-${GITHUB_REF_NAME}/" \
+            -o lowlevel-src.tar.gz HEAD
           cp cpp/lowlevel-cpp lowlevel-cpp
 
       - name: Create GitHub release

@@ -25,8 +25,18 @@ done
 say() { printf '  %s\n' "$*"; }
 die() { printf 'install.sh: %s\n' "$*" >&2; exit 1; }
 
+# True when $LINK is a symlink that resolves to this repo's lpm script.
+link_is_ours() {
+  [ -L "$LINK" ] || return 1
+  [ "$(readlink -f "$LINK")" = "$(readlink -f "$ROOT/lpm")" ]
+}
+
 if [ "$DO_UNINSTALL" -eq 1 ]; then
-  [ -L "$LINK" ] && { rm -f "$LINK"; say "removed $LINK"; }
+  if link_is_ours; then
+    rm -f "$LINK"; say "removed $LINK"
+  elif [ -e "$LINK" ] || [ -L "$LINK" ]; then
+    say "leaving $LINK alone (not a link to this repo)"
+  fi
   say "done (build outputs kept; remove them with: make -C cpp clean)"
   exit 0
 fi
@@ -38,8 +48,8 @@ PY="$(command -v python3 || true)"
 [ -n "$PY" ] || die "python3 not found in PATH"
 "$PY" - <<'EOF'
 import sys
-if sys.version_info < (3, 8):
-    sys.exit("python3 >= 3.8 required, found %s" % sys.version.split()[0])
+if sys.version_info < (3, 11):
+    sys.exit("python3 >= 3.11 required, found %s" % sys.version.split()[0])
 EOF
 say "python3: $($PY --version 2>&1)"
 
@@ -68,12 +78,19 @@ done
 chmod +x "$ROOT/lpm"
 if [ "$DO_PATH" -eq 1 ]; then
   mkdir -p "$BIN_DIR"
-  ln -sfn "$ROOT/lpm" "$LINK"
-  say "installed: $LINK -> $ROOT/lpm"
-  case ":$PATH:" in
-    *":$BIN_DIR:"*) ;;
-    *) say "NOTE: add $BIN_DIR to your PATH:  export PATH=\"$BIN_DIR:\$PATH\"" ;;
-  esac
+  if [ ! -e "$LINK" ] && [ ! -L "$LINK" ]; then
+    ln -sfn "$ROOT/lpm" "$LINK"
+    say "installed: $LINK -> $ROOT/lpm"
+    case ":$PATH:" in
+      *":$BIN_DIR:"*) ;;
+      *) say "NOTE: add $BIN_DIR to your PATH:  export PATH=\"$BIN_DIR:\$PATH\"" ;;
+    esac
+  elif link_is_ours; then
+    ln -sfn "$ROOT/lpm" "$LINK"
+    say "installed: $LINK -> $ROOT/lpm"
+  else
+    say "leaving $LINK alone (exists and is not a link to this repo)"
+  fi
 fi
 
 # 5) Self-check: the tool must actually work
