@@ -7,6 +7,7 @@ Run: python3 -m unittest discover -s tests -v
 from __future__ import annotations
 
 import csv
+import importlib.util
 import io
 import json
 import os
@@ -1532,13 +1533,34 @@ class TestCIConfig(unittest.TestCase):
 
 class TestPackaging(unittest.TestCase):
     """I: the built wheel ships tools/ and the lpm script, and the installed
-    package works (`python -m lowlevel ...` and the installed `lpm`)."""
+    package works (`python -m lowlevel ...` and the installed `lpm`).
+
+    Skips only when the build tooling (pip, or setuptools that pip cannot
+    fetch) is genuinely unavailable, and prints why; a failed wheel build or
+    a missing installed `lpm` script FAILS the test."""
 
     ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.mkdtemp(prefix="lpm_whl")
+        cls.whl = None
+        cls.pip_err = ""
+        cls.build_rc = None
+        cls.skip_reason = None
+        # Skip only when the build tooling (pip) is unavailable. Everything
+        # else -- a failed wheel build, a missing lpm script -- must FAIL.
+        if importlib.util.find_spec("pip") is None:
+            cls.skip_reason = "pip is not installed for " + sys.executable
+            print("SKIP TestPackaging: " + cls.skip_reason, file=sys.stderr)
+            return
+        r_pip = subprocess.run([sys.executable, "-m", "pip", "--version"],
+                               capture_output=True, text=True)
+        if r_pip.returncode != 0:
+            cls.skip_reason = ("`python -m pip` does not work: "
+                               + (r_pip.stderr or r_pip.stdout).strip())
+            print("SKIP TestPackaging: " + cls.skip_reason, file=sys.stderr)
+            return
         # Build the wheel from a copy of the sources only (pyproject.toml,
         # README.md, lpm, lowlevel/ and tools/), so a stale build/, egg-info
         # or untracked file in the checkout cannot make the test pass.
@@ -1555,32 +1577,56 @@ class TestPackaging(unittest.TestCase):
             [sys.executable, "-m", "pip", "wheel", "--no-deps", "-q",
              "-w", whl_dir, src],
             capture_output=True, text=True)
-        cls.whl = None
+        cls.build_rc = r.returncode
+        cls.pip_err = (r.stderr or r.stdout).strip()
         if r.returncode == 0 and os.path.isdir(whl_dir):
             whls = [f for f in os.listdir(whl_dir) if f.endswith(".whl")]
             if whls:
                 cls.whl = os.path.join(whl_dir, whls[0])
-        cls.pip_err = r.stderr
 
     @classmethod
     def tearDownClass(cls):
         shutil.rmtree(cls.tmp, ignore_errors=True)
 
+    def _require_tooling(self):
+        """Skip only when pip/setuptools is genuinely unavailable, printing
+        why; otherwise the wheel build must have succeeded."""
+        if self.skip_reason is not None:
+            self.skipTest(self.skip_reason)
+        if self.build_rc != 0:
+            err = self.pip_err
+            # setuptools missing and pip could not install it (e.g. no network
+            # for the isolated build env): the only build failure that skips.
+            if (importlib.util.find_spec("setuptools") is None
+                    and "setuptools" in err
+                    and ("No matching distribution" in err
+                         or "Could not find a version" in err)):
+                reason = ("setuptools is not installed and pip could not "
+                          "fetch it for the build: "
+                          + " ".join(err.split())[:200])
+                print("SKIP TestPackaging: " + reason, file=sys.stderr)
+                self.skipTest(reason)
+            self.fail(
+                f"`pip wheel` failed (rc={self.build_rc}): {err}")
+
     def _require_wheel(self):
-        if self.whl is None:
-            self.skipTest("could not build a wheel with pip: " + self.pip_err)
+        self._require_tooling()
+        self.assertIsNotNone(
+            self.whl, f"no wheel was produced by pip: {self.pip_err}")
         inst = os.path.join(self.tmp, "site")
         if not os.path.isdir(inst):
             r = subprocess.run(
                 [sys.executable, "-m", "pip", "install", "-q", "--no-deps",
                  "--target", inst, self.whl], capture_output=True, text=True)
-            self.assertEqual(r.returncode, 0, "pip install failed: " + r.stderr)
+            self.assertEqual(r.returncode, 0,
+                             "pip install failed: " + (r.stderr or r.stdout))
         return inst
 
     def test_wheel_contains_tools_and_lpm_script(self):
         import zipfile
-        if self.whl is None:
-            self.skipTest("could not build a wheel with pip: " + self.pip_err)
+        self._require_tooling()
+        self.assertIsNotNone(
+            self.whl, f"no wheel was produced by pip: {self.pip_err}")
         with zipfile.ZipFile(self.whl) as z:
             names = z.namelist()
         self.assertIn("tools/__init__.py", names)
@@ -1601,14 +1647,21 @@ class TestPackaging(unittest.TestCase):
             [sys.executable, "-m", "lowlevel", "pescan", exe, "--format", "json"],
             capture_output=True, text=True, env=env, cwd=cwd)
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn('"file":', r.stdout)
+        doc = json.loads(r.stdout)
+        self.assertEqual(doc.get("file"), os.path.abspath(exe))
+        # The wheel declares the `lpm` script (script-files = ["lpm"]): the
+        # installed `lpm` must exist -- a missing script fails the test.
         lpm = os.path.join(inst, "bin", "lpm")
-        if os.path.exists(lpm):
-            r2 = subprocess.run(
-                [sys.executable, lpm, "pe", exe, "-j"],
-                capture_output=True, text=True, env=env, cwd=cwd)
-            self.assertEqual(r2.returncode, 0, r2.stderr)
-            self.assertEqual(r2.stdout, r.stdout)
+        self.assertTrue(os.path.exists(lpm),
+                        f"installed lpm script missing: {lpm} "
+                        f"(contents: {sorted(os.listdir(os.path.join(inst, 'bin')))}"
+                        if os.path.isdir(os.path.join(inst, "bin")) else
+                        f"installed lpm script missing: {lpm} (no bin/ dir)")
+        r2 = subprocess.run(
+            [sys.executable, lpm, "pe", exe, "-j"],
+            capture_output=True, text=True, env=env, cwd=cwd)
+        self.assertEqual(r2.returncode, 0, r2.stderr)
+        self.assertEqual(r2.stdout, r.stdout)
 
 
 class TestPeExports(unittest.TestCase):
