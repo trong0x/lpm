@@ -71,11 +71,12 @@ struct Mapping {
 std::vector<Mapping> read_maps(int pid);
 std::vector<Mapping> read_maps_checked(int pid, bool& ok);
 // Group file-backed mappings (pathname starting '/') -> (min start, max end).
-// Preserves first-seen order of the pathname key.
+// Preserves first-seen order of the pathname key. With executable_only=true a
+// file is only included when at least one of its mappings is executable.
 std::vector<std::pair<std::string, std::pair<uint64_t, uint64_t>>>
-module_ranges(int pid);
+module_ranges(int pid, bool executable_only = false);
 std::vector<std::pair<std::string, std::pair<uint64_t, uint64_t>>>
-module_ranges_checked(int pid, bool& ok);
+module_ranges_checked(int pid, bool& ok, bool executable_only = false);
 std::string basename_of(const std::string& path);
 
 // ---- elf symbol table (elfsym.cpp) --------------------------------------
@@ -120,6 +121,14 @@ bool elf_resolve_address(const ElfFile& elf, uint64_t mapping_low,
 constexpr int IMAGE_DIRECTORY_EXPORT = 0;
 constexpr int IMAGE_DIRECTORY_IMPORT = 1;
 
+// Memory-safety limits (keep in sync with lowlevel/pe.py): a corrupt PE can
+// make the import tables look cyclic or enormous; exceeding a limit is
+// reported through PeFile::error so pescan exits 2 with a clear message.
+constexpr uint32_t MAX_IMPORT_DESCRIPTORS = 4096;   // import descriptors/file
+constexpr uint64_t MAX_THUNKS_PER_DLL = 65536;      // lookup thunks per DLL
+constexpr uint64_t MAX_IMPORTS = 200000;            // total imports per file
+constexpr uint64_t MAX_STRING_LEN = 4096;           // bytes of a single cstr
+
 struct Section {
     std::string name;
     uint64_t virtual_address = 0, virtual_size = 0, raw_size = 0, raw_ptr = 0;
@@ -141,12 +150,15 @@ struct PEImport {
 struct PEExport {
     std::string name;
     uint64_t rva = 0;
-    uint16_t ordinal = 0;
+    uint32_t ordinal = 0;
 };
 
 struct PeFile {
     std::string path;
     std::string data;
+    // Reason the last parse()/imports()/exports() call failed ("" = ok).
+    // `mutable` so the const table readers can report a limit violation.
+    mutable std::string error;
     bool is_64 = false;
     uint64_t image_base = 0;
     uint32_t entry_point_rva = 0;
