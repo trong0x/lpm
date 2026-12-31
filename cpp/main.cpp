@@ -1285,5 +1285,6 @@ int main(int argc, char** argv) {
     if (tool == "pescan") return cmd_pescan(fmt, path, imports, exports);
 
     fprintf(stderr, "unknown tool: %s\n", tool.c_str());
-    return 1;
+    // Same exit code as `lpm` (unknown command) and `python -m lowlevel`: 2.
+    return 2;
 }

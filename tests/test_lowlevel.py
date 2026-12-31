@@ -1260,6 +1260,28 @@ class TestLpmFrontEnd(unittest.TestCase):
         self.assertEqual(r2.returncode, 2)
         self.assertIn("unknown command", r2.stderr)
 
+    def test_unknown_command_exits_2_in_all_three_entry_points(self):
+        """Round 2/1: an unknown command must exit 2 in `lpm`,
+        `python -m lowlevel` and the C++ port alike (not 1)."""
+        lpm = os.path.join(self.ROOT, "lpm")
+        r = subprocess.run([sys.executable, lpm, "bogus"],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 2, f"lpm rc={r.returncode} {r.stderr}")
+        self.assertIn("unknown command", r.stderr)
+        r2 = subprocess.run([sys.executable, "-m", "lowlevel", "bogus"],
+                            capture_output=True, text=True, cwd=self.ROOT,
+                            env=dict(os.environ, PYTHONPATH=self.ROOT))
+        self.assertEqual(r2.returncode, 2,
+                         f"python -m lowlevel rc={r2.returncode} {r2.stderr}")
+        self.assertIn("unknown tool", r2.stderr)
+        cpp = os.path.join(self.ROOT, "cpp", "lowlevel-cpp")
+        if not os.access(cpp, os.X_OK):
+            self.skipTest("cpp binary not built")
+        r3 = subprocess.run([cpp, "bogus"], capture_output=True, text=True)
+        self.assertEqual(r3.returncode, 2,
+                         f"lowlevel-cpp rc={r3.returncode} {r3.stderr}")
+        self.assertIn("unknown tool", r3.stderr)
+
     def test_lpm_runs_and_matches_tool_output(self):
         lpm = os.path.join(self.ROOT, "lpm")
         pid = str(os.getpid())
