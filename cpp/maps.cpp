@@ -101,15 +101,18 @@ std::vector<Mapping> read_maps(int pid) {
 }
 
 // module_ranges: group pathname starting '/' -> (min start, max end).
-// Preserve first-seen order like Python's dict.
+// Preserve first-seen order like Python's dict. With executable_only=true,
+// only files with at least one executable mapping are kept.
 std::vector<std::pair<std::string, std::pair<uint64_t, uint64_t>>>
-module_ranges_checked(int pid, bool& ok) {
+module_ranges_checked(int pid, bool& ok, bool executable_only) {
     std::vector<std::pair<std::string, std::pair<uint64_t, uint64_t>>> ranges;
     auto maps = read_maps_checked(pid, ok);
     if (!ok) return ranges;
+    std::vector<std::string> exec_paths;
     // linear lookup; number of modules is small, keeps exact Python order.
     for (const auto& m : maps) {
         if (m.pathname.empty() || m.pathname[0] != '/') continue;
+        if (m.executable()) exec_paths.push_back(m.pathname);
         size_t idx = 0;
         bool found = false;
         for (; idx < ranges.size(); ++idx) {
@@ -123,13 +126,22 @@ module_ranges_checked(int pid, bool& ok) {
             if (m.end > pr.second) pr.second = m.end;
         }
     }
+    if (executable_only) {
+        std::vector<std::pair<std::string, std::pair<uint64_t, uint64_t>>> kept;
+        for (const auto& kv : ranges) {
+            for (const auto& p : exec_paths) {
+                if (p == kv.first) { kept.push_back(kv); break; }
+            }
+        }
+        ranges.swap(kept);
+    }
     return ranges;
 }
 
 std::vector<std::pair<std::string, std::pair<uint64_t, uint64_t>>>
-module_ranges(int pid) {
+module_ranges(int pid, bool executable_only) {
     bool ok = false;
-    return module_ranges_checked(pid, ok);
+    return module_ranges_checked(pid, ok, executable_only);
 }
 
 }  // namespace ll
