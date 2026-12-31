@@ -16,7 +16,7 @@ One short command instead of the long per-tool paths:
 
 Global flags (any position):
   -j, --json     JSON output (same as --format json)
-  --csv          CSV output
+  --csv          CSV output (--json and --csv together is an error, exit 2)
   -C, --cpp      use the C++ port (cpp/lowlevel-cpp) instead of Python
   -h, --help     this text
 
@@ -260,17 +260,26 @@ def main(argv: list[str] | None = None) -> int:
     use_cpp = os.environ.get("LPM_IMPL", "").lower() in ("cpp", "c++", "native")
     rest: list[str] = []
     want_help = False
+    want_json = want_csv = False
     for a in argv:
         if a in ("-j", "--json"):
-            fmt = "json"
+            want_json = True
         elif a == "--csv":
-            fmt = "csv"
+            want_csv = True
         elif a in ("-C", "--cpp"):
             use_cpp = True
         elif a in ("-h", "--help"):
             want_help = True
         else:
             rest.append(a)
+    if want_json and want_csv:
+        sys.stderr.write("lpm: error: --json and --csv are mutually exclusive; "
+                         "pick one\n")
+        return 2
+    if want_json:
+        fmt = "json"
+    elif want_csv:
+        fmt = "csv"
     if want_help or not rest:
         sys.stdout.write(_usage())
         return 0

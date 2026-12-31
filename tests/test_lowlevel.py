@@ -6,6 +6,8 @@ Run: python3 -m unittest discover -s tests -v
 
 from __future__ import annotations
 
+import csv
+import io
 import json
 import os
 import resource
@@ -1281,6 +1283,33 @@ class TestLpmFrontEnd(unittest.TestCase):
         self.assertEqual(r3.returncode, 2,
                          f"lowlevel-cpp rc={r3.returncode} {r3.stderr}")
         self.assertIn("unknown tool", r3.stderr)
+
+    def test_json_and_csv_together_is_an_error(self):
+        """Round 2/4: giving both --json and --csv must print an error and
+        exit 2 instead of silently using the last flag."""
+        lpm = os.path.join(self.ROOT, "lpm")
+        pid = str(os.getpid())
+        for fmt_flags in (["-j", "--csv"], ["--csv", "-j"],
+                          ["--json", "--csv"], ["--csv", "--json"],
+                          ["-j", "--csv", "-j"]):
+            r = subprocess.run([sys.executable, lpm, "mod", pid, *fmt_flags],
+                               capture_output=True, text=True)
+            self.assertEqual(r.returncode, 2,
+                             f"lpm mod {fmt_flags} rc={r.returncode} {r.stderr}")
+            self.assertIn("error", r.stderr,
+                          f"lpm mod {fmt_flags}: no error message: {r.stderr!r}")
+            self.assertEqual(r.stdout, "",
+                             f"lpm mod {fmt_flags} printed output: {r.stdout[:80]!r}")
+        # One format flag at a time still works and produces the right format.
+        rj = subprocess.run([sys.executable, lpm, "mod", pid, "-j"],
+                            capture_output=True, text=True)
+        self.assertEqual(rj.returncode, 0, rj.stderr)
+        self.assertIsInstance(json.loads(rj.stdout), list)
+        rc = subprocess.run([sys.executable, lpm, "mod", pid, "--csv"],
+                            capture_output=True, text=True)
+        self.assertEqual(rc.returncode, 0, rc.stderr)
+        header = next(csv.reader(io.StringIO(rc.stdout)))
+        self.assertIn("base", header)
 
     def test_lpm_runs_and_matches_tool_output(self):
         lpm = os.path.join(self.ROOT, "lpm")
